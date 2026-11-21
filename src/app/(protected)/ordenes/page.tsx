@@ -12,6 +12,7 @@ import { Modal } from '@/components/ui/Modal';
 import { AsignarModal } from '@/components/ordenes/AsignarModal';
 import { TransicionModal } from '@/components/ordenes/TransicionModal';
 import { EditarOtModal } from '@/components/ordenes/EditarOtModal';
+import { NotasOtModal } from '@/components/ordenes/NotasOtModal';
 import { apiFetch } from '@/lib/api';
 import { ESTADO_COLORS, ESTADO_LABELS, PRIORIDAD_COLORS, PRIORIDAD_LABELS } from '@/lib/constants';
 import { OrdenTrabajo, Cliente, PrioridadOT, EstadoOT, PlantillaSeguridad } from '@/types';
@@ -121,6 +122,8 @@ export default function OrdenesPage() {
   const [selectedTransicion, setSelectedTransicion] = useState<{ id: number; estado: EstadoOT } | null>(null);
   // Edit Modal
   const [selectedEditar, setSelectedEditar] = useState<OrdenTrabajo | null>(null);
+  // Notas / Bitácora Modal
+  const [selectedNotas, setSelectedNotas] = useState<{ id: number; codigoInterno: string; titulo: string } | null>(null);
 
   // Modal de Configuración de Cierre (para Admin y Operador)
   const [isConfigCierreOpen, setIsConfigCierreOpen] = useState(false);
@@ -607,6 +610,14 @@ export default function OrdenesPage() {
                         {isOperator ? (
                           <div className="inline-flex items-center justify-end gap-1 w-full">
                             <button
+                              onClick={() => setSelectedNotas({ id: ot.id, codigoInterno: ot.codigo_interno, titulo: ot.titulo })}
+                              className="text-[11px] font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-0.5 rounded transition-colors cursor-pointer inline-flex items-center gap-1"
+                              title="Bitácora y detalles de trabajo"
+                            >
+                              <span>💬</span>
+                              <span>Notas</span>
+                            </button>
+                            <button
                               onClick={() => setSelectedEditar(ot)}
                               className="text-[11px] font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-0.5 rounded transition-colors cursor-pointer"
                               title="Editar orden"
@@ -671,6 +682,14 @@ export default function OrdenesPage() {
                   </div>
                   {isOperator && (
                     <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-zinc-100">
+                      <button
+                        onClick={() => setSelectedNotas({ id: ot.id, codigoInterno: ot.codigo_interno, titulo: ot.titulo })}
+                        className="text-xs font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-1 rounded transition-colors cursor-pointer inline-flex items-center gap-1"
+                        title="Bitácora y detalles de trabajo"
+                      >
+                        <span>💬</span>
+                        <span>Notas</span>
+                      </button>
                       <button
                         onClick={() => setSelectedEditar(ot)}
                         className="text-xs font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2.5 py-1 rounded transition-colors cursor-pointer"
@@ -1025,6 +1044,18 @@ export default function OrdenesPage() {
           </div>
         </form>
       </Modal>
+
+      {/* Modal de Notas y Bitácora para el Coordinador */}
+      {selectedNotas && (
+        <NotasOtModal
+          isOpen={!!selectedNotas}
+          onClose={() => setSelectedNotas(null)}
+          otId={selectedNotas.id}
+          codigoInterno={selectedNotas.codigoInterno}
+          titulo={selectedNotas.titulo}
+          onSuccess={fetchFiltersAndList}
+        />
+      )}
     </div>
   );
 }

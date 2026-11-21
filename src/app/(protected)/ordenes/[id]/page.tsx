@@ -661,13 +661,38 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
 
           {/* Technical Notes / Bitácora Section */}
           <Card className="flex flex-col gap-5">
-            <h3 className="text-sm font-semibold text-zinc-900">Bitácora / Notas Técnicas</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900">Bitácora y Detalles Escritos de la OT</h3>
+              <span className="text-xs font-mono text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded border border-zinc-200">
+                {notas.length} notas
+              </span>
+            </div>
 
             {/* Note form */}
             <form onSubmit={handleAgregarNota} className="flex flex-col gap-3">
+              {/* Plantillas rápidas */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[10px] text-zinc-400 font-medium">Sugerencias:</span>
+                {[
+                  '📌 Instrucción para campo',
+                  '⚠️ Incidencia detectada',
+                  '🔍 Diagnóstico previo',
+                  '✅ Aprobación de cambio',
+                ].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setNuevaNota((prev) => (prev ? `${prev}\n${chip}: ` : `${chip}: `))}
+                    className="text-[10px] font-medium px-2 py-0.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 rounded-full border border-zinc-200 transition-colors cursor-pointer"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+
               <textarea
                 rows={2}
-                placeholder="Escriba un comentario o nota de avance técnico..."
+                placeholder="Escriba un detalle técnico, indicación para campo o nota de avance..."
                 className="w-full px-3 py-2 text-xs text-zinc-800 bg-white border border-zinc-200 focus:ring-teal-500 rounded-lg shadow-2xs placeholder-zinc-400 focus:outline-none focus:ring-1 focus:border-transparent transition-all"
                 value={nuevaNota}
                 onChange={(e) => setNuevaNota(e.target.value)}
@@ -690,7 +715,7 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               )}
 
               <Button type="submit" size="sm" isLoading={notaLoading} className="self-end">
-                Guardar Avance
+                Guardar Detalle
               </Button>
             </form>
 
@@ -701,36 +726,56 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                   No hay notas técnicas registradas en esta orden.
                 </span>
               ) : (
-                notas.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`p-3 rounded-lg border text-xs leading-relaxed ${
-                      n.es_interna
-                        ? 'bg-amber-50/40 border-amber-200/50'
-                        : 'bg-zinc-50/50 border-zinc-200/60'
-                    }`}
-                  >
-                    <div className="flex justify-between items-center mb-1.5 text-[10px]">
-                      <span className="font-semibold text-zinc-700">
-                        {n.usuario?.nombre || 'Sistema'}{' '}
-                        {n.es_interna && (
-                          <span className="ml-1 text-[9px] font-bold text-amber-700 bg-amber-100 border border-amber-200 px-1 py-0.2 rounded-sm uppercase tracking-wide">
-                            Interna
+                notas.map((n) => {
+                  const isTech = n.usuario?.rol === 'tecnico';
+                  const isCoord = n.usuario?.rol === 'operador' || n.usuario?.rol === 'admin';
+
+                  return (
+                    <div
+                      key={n.id}
+                      className={`p-3 rounded-lg border text-xs leading-relaxed ${
+                        n.es_interna
+                          ? 'bg-amber-50/60 border-amber-200/80'
+                          : isTech
+                          ? 'bg-emerald-50/50 border-emerald-200/80'
+                          : 'bg-zinc-50/50 border-zinc-200/60'
+                      }`}
+                    >
+                      <div className="flex justify-between items-center mb-1.5 text-[10px] gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-zinc-800">
+                            {n.usuario?.nombre || 'Sistema'}
                           </span>
-                        )}
-                      </span>
-                      <span className="text-zinc-400">
-                        {new Date(n.created_at).toLocaleString('es-ES', {
-                          day: '2-digit',
-                          month: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
+                          {isTech && (
+                            <span className="text-[9px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1 py-0.2 rounded-sm">
+                              🧑‍🔧 Técnico de campo
+                            </span>
+                          )}
+                          {isCoord && (
+                            <span className="text-[9px] font-bold text-sky-800 bg-sky-100 border border-sky-300 px-1 py-0.2 rounded-sm">
+                              🎧 Coordinación
+                            </span>
+                          )}
+                          {n.es_interna && (
+                            <span className="text-[9px] font-bold text-amber-700 bg-amber-100 border border-amber-200 px-1 py-0.2 rounded-sm uppercase tracking-wide">
+                              Interna
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-zinc-400">
+                          {new Date(n.created_at).toLocaleString('es-ES', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: true,
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-zinc-800 whitespace-pre-wrap">{n.contenido}</p>
                     </div>
-                    <p className="text-zinc-800 whitespace-pre-wrap">{n.contenido}</p>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </Card>

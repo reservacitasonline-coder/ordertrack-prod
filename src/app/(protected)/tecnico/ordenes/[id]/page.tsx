@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { urlDeArchivo } from '@/lib/files';
 import { useAuth } from '@/app/(protected)/layout';
-import { OrdenTrabajo } from '@/types';
+import { OrdenTrabajo, OTNota } from '@/types';
 
 interface MockOT {
   id: number;
@@ -139,6 +139,54 @@ export default function TecnicoOrdenDetallePage() {
   const [firmaFotoEvidencia, setFirmaFotoEvidencia] = useState<string>('');
   const [horasLimite, setHorasLimite] = useState<number>(24);
   const [reabriendoOT, setReabriendoOT] = useState<boolean>(false);
+
+  // Notas y Bitácora escrita de la OT
+  const [notas, setNotas] = useState<OTNota[]>([]);
+  const [cargandoNotas, setCargandoNotas] = useState<boolean>(false);
+  const [showNotasModal, setShowNotasModal] = useState<boolean>(false);
+  const [nuevaNotaTecnico, setNuevaNotaTecnico] = useState<string>('');
+  const [guardandoNotaTecnico, setGuardandoNotaTecnico] = useState<boolean>(false);
+  const [errorNotaTecnico, setErrorNotaTecnico] = useState<string>('');
+
+  const fetchNotas = useCallback(async () => {
+    if (!id) return;
+    setCargandoNotas(true);
+    try {
+      const data = await apiFetch<OTNota[]>(`/ordenes/${id}/notas`);
+      setNotas(Array.isArray(data) ? data : []);
+    } catch (e) {
+      console.warn('No se pudieron cargar notas de la orden:', e);
+    } finally {
+      setCargandoNotas(false);
+    }
+  }, [id]);
+
+  useEffect(() => {
+    fetchNotas();
+  }, [fetchNotas]);
+
+  const handleGuardarNotaTecnico = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nuevaNotaTecnico.trim() || guardandoNotaTecnico || !id) return;
+    setGuardandoNotaTecnico(true);
+    setErrorNotaTecnico('');
+    try {
+      const created = await apiFetch<OTNota>(`/ordenes/${id}/notas`, {
+        method: 'POST',
+        body: JSON.stringify({
+          contenido: nuevaNotaTecnico.trim(),
+          es_interna: false,
+        }),
+      });
+      setNotas((prev) => [created, ...prev]);
+      setNuevaNotaTecnico('');
+    } catch (err) {
+      console.error('Error al guardar nota técnico:', err);
+      setErrorNotaTecnico(mensajeDeError(err, 'No se pudo guardar el detalle'));
+    } finally {
+      setGuardandoNotaTecnico(false);
+    }
+  };
 
   useEffect(() => {
     if (user?.empresa_id) {
@@ -1450,6 +1498,60 @@ export default function TecnicoOrdenDetallePage() {
             </div>
           )}
 
+          {/* Sección: Detalles Escritos y Bitácora del Trabajo */}
+          <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+                Detalles Escritos y Bitácora ({notas.length})
+              </h3>
+              {isEditable && (
+                <button
+                  type="button"
+                  onClick={() => setShowNotasModal(true)}
+                  className="text-[11px] font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg border border-teal-200 transition-colors cursor-pointer"
+                >
+                  + Agregar Nota
+                </button>
+              )}
+            </div>
+
+            {notas.length === 0 ? (
+              <span className="text-xs text-zinc-400 italic block py-2">
+                No se registraron notas o detalles escritos adicionales en esta orden.
+              </span>
+            ) : (
+              <div className="space-y-2">
+                {notas.map((n) => {
+                  const isTech = n.usuario?.rol === 'tecnico';
+                  const isCoord = n.usuario?.rol === 'operador' || n.usuario?.rol === 'admin';
+                  return (
+                    <div
+                      key={n.id}
+                      className={`p-2.5 rounded-xl border text-xs flex flex-col gap-1 ${
+                        isTech ? 'bg-emerald-50/50 border-emerald-200' : 'bg-sky-50/50 border-sky-200'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[10px]">
+                        <span className="font-bold text-zinc-800">
+                          {n.usuario?.nombre || 'Usuario'}{' '}
+                          {isTech ? '(Técnico)' : isCoord ? '(Coordinación)' : ''}
+                        </span>
+                        <span className="text-zinc-400">
+                          {new Date(n.created_at).toLocaleTimeString('es-ES', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: true,
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-zinc-700 whitespace-pre-wrap">{n.contenido}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Botón inferior de retorno */}
           <div className="pt-2">
             <button
@@ -1471,12 +1573,28 @@ export default function TecnicoOrdenDetallePage() {
       {/* Encabezado Superior de la Ficha */}
       <header className="bg-white border-b border-zinc-200/80 p-4 flex flex-col gap-3 shadow-2xs">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-xs font-bold text-zinc-800 bg-zinc-100 px-2.5 py-1 rounded-lg border border-zinc-200 truncate max-w-[180px]">
+          <span className="font-mono text-xs font-bold text-zinc-800 bg-zinc-100 px-2.5 py-1 rounded-lg border border-zinc-200 truncate max-w-[150px]">
             {ot.codigo_interno}
           </span>
-          <span className="text-[11px] font-bold text-zinc-500">
-            ⏱️ SLA: {formatSLA(ot.slaRestanteMinutos)}
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowNotasModal(true)}
+              className="flex items-center gap-1.5 px-2.5 py-1 bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs"
+              title="Ver y registrar detalles o notas escritas del trabajo"
+            >
+              <span>💬</span>
+              <span>Detalles</span>
+              {notas.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-teal-600 text-white text-[10px] font-extrabold">
+                  {notas.length}
+                </span>
+              )}
+            </button>
+            <span className="text-[11px] font-bold text-zinc-500">
+              ⏱️ SLA: {formatSLA(ot.slaRestanteMinutos)}
+            </span>
+          </div>
         </div>
 
         {/* Stepper de 5 Pasos */}
@@ -1684,9 +1802,19 @@ export default function TecnicoOrdenDetallePage() {
         {/* PASO 3: CHECKLIST */}
         {currentStep === 3 && (
           <div className="space-y-4">
-            <div className="bg-white border border-zinc-200 rounded-[16px] p-3.5 text-xs text-zinc-600 font-medium flex items-center gap-2">
-              <span>📋</span>
-              <span>Complete los ítems de inspección técnica.</span>
+            <div className="bg-white border border-zinc-200 rounded-[16px] p-3 text-xs text-zinc-600 font-medium flex items-center justify-between gap-2 shadow-2xs">
+              <div className="flex items-center gap-2">
+                <span>📋</span>
+                <span>Inspección técnica en terreno.</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNotasModal(true)}
+                className="text-[11px] font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg border border-teal-200 transition-colors cursor-pointer shrink-0"
+                title="Agregar o consultar notas técnicas"
+              >
+                💬 Notas ({notas.length})
+              </button>
             </div>
 
             {/* Barra de Progreso del Checklist (H1) y Acelerador (H7) */}
@@ -2133,6 +2261,61 @@ export default function TecnicoOrdenDetallePage() {
               </div>
             </div>
 
+            {/* BITÁCORA / DETALLES ESCRITOS EN CIERRE */}
+            <div className="bg-white border border-zinc-200 rounded-[16px] p-4 shadow-xs space-y-2.5">
+              <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400 block">
+                    Detalles y Observaciones ({notas.length})
+                  </span>
+                  <p className="text-[11px] text-zinc-500">Notas de campo registradas durante el servicio</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowNotasModal(true)}
+                  className="px-2.5 py-1 bg-teal-50 border border-teal-200 text-teal-700 hover:bg-teal-100 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 active:scale-95"
+                >
+                  💬 + Agregar
+                </button>
+              </div>
+
+              {notas.length === 0 ? (
+                <div className="text-center py-3 bg-zinc-50 rounded-xl border border-dashed border-zinc-200">
+                  <p className="text-xs text-zinc-500">No has agregado detalles escritos adicionales.</p>
+                  <button
+                    type="button"
+                    onClick={() => setShowNotasModal(true)}
+                    className="mt-1 text-xs text-teal-600 font-bold hover:underline"
+                  >
+                    + Registrar nota u observación técnica
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
+                  {notas.slice(-3).map((n) => (
+                    <div key={n.id} className="p-2.5 bg-zinc-50 border border-zinc-200/80 rounded-xl text-xs space-y-1">
+                      <div className="flex items-center justify-between text-[10px] text-zinc-500">
+                        <span className="font-semibold text-zinc-700">
+                          {n.usuario?.nombre || 'Técnico'} {n.usuario?.rol ? `(${n.usuario.rol})` : ''}
+                        </span>
+                        <span>{new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
+                      <p className="text-zinc-800 whitespace-pre-wrap">{n.contenido}</p>
+                    </div>
+                  ))}
+                  {notas.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNotasModal(true)}
+                      className="w-full text-center text-[11px] text-teal-600 font-bold hover:underline py-1"
+                    >
+                      Ver las {notas.length} notas completas...
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="bg-white border border-zinc-200 rounded-[16px] p-4 shadow-xs space-y-2.5">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400 block border-b border-zinc-100 pb-1">
                 Firma Digital
@@ -2410,6 +2593,153 @@ export default function TecnicoOrdenDetallePage() {
               >
                 Agregar a Solicitud
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Drawer Móvil de Notas y Detalles Escritos para el Técnico */}
+      {showNotasModal && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-end justify-center animate-fadeIn">
+          {/* Backdrop Click */}
+          <div className="absolute inset-0" onClick={() => setShowNotasModal(false)} />
+
+          <div className="relative bg-white w-full max-w-[430px] rounded-t-2xl p-5 flex flex-col gap-3.5 max-h-[85vh] overflow-y-auto z-10 shadow-xl border-t border-zinc-200 animate-slideUp">
+            {/* Drawer Handle */}
+            <div className="w-12 h-1.5 bg-zinc-200 rounded-full mx-auto mb-1 shrink-0" />
+
+            <div className="flex justify-between items-center shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="text-lg">💬</span>
+                <div>
+                  <h3 className="text-sm font-bold text-zinc-900 leading-tight">
+                    Detalles y Notas del Trabajo
+                  </h3>
+                  <span className="text-[11px] text-zinc-400 font-mono">
+                    {ot.codigo_interno}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNotasModal(false)}
+                className="text-zinc-400 hover:text-zinc-650 text-xs font-bold p-1 cursor-pointer"
+              >
+                ✕ Cerrar
+              </button>
+            </div>
+
+            {/* Formulario para agregar detalle */}
+            <form onSubmit={handleGuardarNotaTecnico} className="flex flex-col gap-2 shrink-0">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                Nuevo Detalle u Observación de Campo:
+              </label>
+
+              {/* Sugerencias rápidas */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                {[
+                  '📌 Diagnóstico en sitio',
+                  '⚠️ Condición previa del equipo',
+                  '🗣️ Solicitud del cliente',
+                  '⏳ Demora por acceso',
+                  '✅ Solución implementada',
+                ].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setNuevaNotaTecnico((prev) => (prev ? `${prev}\n${chip}: ` : `${chip}: `))}
+                    className="text-[10px] font-medium px-2 py-0.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 rounded-full border border-zinc-200 shrink-0 cursor-pointer"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={3}
+                placeholder="Escribe detalles del equipo, imprevistos, indicaciones del cliente o condiciones del servicio..."
+                value={nuevaNotaTecnico}
+                onChange={(e) => setNuevaNotaTecnico(e.target.value)}
+                className="w-full px-3 py-2 text-xs text-zinc-800 bg-zinc-50 border border-zinc-200 rounded-xl focus:bg-white focus:ring-1 focus:ring-teal-500 focus:outline-none placeholder-zinc-400 leading-relaxed"
+                required
+              />
+
+              {errorNotaTecnico && (
+                <span className="text-xs text-red-600 font-medium">⚠️ {errorNotaTecnico}</span>
+              )}
+
+              <button
+                type="submit"
+                disabled={guardandoNotaTecnico || !nuevaNotaTecnico.trim()}
+                className="h-10 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {guardandoNotaTecnico ? (
+                  <span>Guardando detalle...</span>
+                ) : (
+                  <>
+                    <span>📝 Guardar Detalle de Trabajo</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* Feed cronológico de notas */}
+            <div className="flex flex-col gap-2 pt-2 border-t border-zinc-100 overflow-y-auto">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                Historial de Detalles ({notas.length}):
+              </span>
+
+              {cargandoNotas ? (
+                <div className="py-6 text-center text-xs text-zinc-400">Cargando bitácora...</div>
+              ) : notas.length === 0 ? (
+                <div className="py-6 text-center text-xs text-zinc-400 italic bg-zinc-50 border border-dashed border-zinc-200 rounded-xl p-3">
+                  Aún no hay detalles escritos en esta orden. Escribe una nota para que quede registrada en la bitácora del servicio.
+                </div>
+              ) : (
+                notas.map((n) => {
+                  const isTech = n.usuario?.rol === 'tecnico';
+                  const isCoord = n.usuario?.rol === 'operador' || n.usuario?.rol === 'admin';
+
+                  return (
+                    <div
+                      key={n.id}
+                      className={`p-3 rounded-xl border text-xs leading-relaxed flex flex-col gap-1.5 ${
+                        isTech
+                          ? 'bg-emerald-50/60 border-emerald-200/90'
+                          : 'bg-sky-50/60 border-sky-200/90'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-zinc-900">
+                            {n.usuario?.nombre || 'Usuario'}
+                          </span>
+                          {isTech && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
+                              🧑‍🔧 Técnico
+                            </span>
+                          )}
+                          {isCoord && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 border border-sky-300">
+                              🎧 Coordinador
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-zinc-400">
+                          {new Date(n.created_at).toLocaleTimeString('es-ES', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: true,
+                          })}
+                        </span>
+                      </div>
+                      <p className="text-zinc-800 whitespace-pre-wrap leading-relaxed">
+                        {n.contenido}
+                      </p>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
