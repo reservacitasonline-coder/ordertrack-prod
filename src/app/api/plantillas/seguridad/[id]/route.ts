@@ -90,7 +90,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   const user = await getCurrentUser()
   const authErr = requireAuth(user)
   if (authErr) return authErr
-  const roleErr = requireRoles(user!, ['superadmin', 'admin'])
+  const roleErr = requireRoles(user!, ['superadmin', 'admin', 'operador'])
   if (roleErr) return roleErr
 
   const supabase = createServiceClient()

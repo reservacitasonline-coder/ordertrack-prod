@@ -45,7 +45,7 @@ const CATEGORIA_LABELS: Record<CategoriaSeguridad, { label: string; icon: string
 
 export default function PlantillasAdminPage() {
   const { user } = useAuth();
-  const canManage = user?.rol === 'admin' || user?.rol === 'superadmin';
+  const canManage = user?.rol === 'admin' || user?.rol === 'superadmin' || user?.rol === 'operador' || (user?.rol as string) === 'coordinador';
   const [activeTab, setActiveTab] = useState<'tecnicas' | 'seguridad'>('seguridad');
 
   // ── Tab 1: Plantillas Técnicas State ───────────────────────

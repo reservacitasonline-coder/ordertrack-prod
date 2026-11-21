@@ -5,7 +5,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   const user = await getCurrentUser()
   const authErr = requireAuth(user)
   if (authErr) return authErr
-  const rolesErr = requireRoles(user!, ['superadmin', 'admin'])
+  const rolesErr = requireRoles(user!, ['superadmin', 'admin', 'operador'])
   if (rolesErr) return rolesErr
 
   const { id } = await params
