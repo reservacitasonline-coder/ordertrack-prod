@@ -18,6 +18,14 @@ interface MockOT {
   estado: string;
   fecha_salida?: string;
   fecha_llegada?: string;
+  fecha_cierre?: string;
+  created_at?: string;
+  updated_at?: string;
+  firma_cliente?: string;
+  firma_nombre_cliente?: string;
+  firma_documento_cliente?: string;
+  firma_foto_evidencia?: string;
+  cliente?: { id: number; nombre: string; ruc?: string | null; direccion?: string | null; telefono?: string | null; email?: string | null };
 }
 
 interface ProgressState {
@@ -129,6 +137,20 @@ export default function TecnicoOrdenDetallePage() {
   const [firmaNombreCliente, setFirmaNombreCliente] = useState<string>('');
   const [firmaDocumentoCliente, setFirmaDocumentoCliente] = useState<string>('');
   const [firmaFotoEvidencia, setFirmaFotoEvidencia] = useState<string>('');
+  const [horasLimite, setHorasLimite] = useState<number>(24);
+  const [reabriendoOT, setReabriendoOT] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (user?.empresa_id) {
+      apiFetch<{ horas_edicion_post_cierre: number }>(`/empresas/${user.empresa_id}/config`)
+        .then((cfg) => {
+          if (cfg && typeof cfg.horas_edicion_post_cierre === 'number') {
+            setHorasLimite(cfg.horas_edicion_post_cierre);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [user?.empresa_id]);
 
   // Usability & Validation States
   const [uploadingState, setUploadingState] = useState<Record<string, boolean>>({});
@@ -179,6 +201,14 @@ export default function TecnicoOrdenDetallePage() {
             estado: apiOt.estado,
             fecha_salida: apiOt.fecha_salida || undefined,
             fecha_llegada: apiOt.fecha_llegada || undefined,
+            fecha_cierre: apiOt.fecha_cierre || undefined,
+            created_at: apiOt.created_at || undefined,
+            updated_at: apiOt.updated_at || undefined,
+            firma_cliente: apiOt.firma_cliente || undefined,
+            firma_nombre_cliente: apiOt.firma_nombre_cliente || undefined,
+            firma_documento_cliente: apiOt.firma_documento_cliente || undefined,
+            firma_foto_evidencia: apiOt.firma_foto_evidencia || undefined,
+            cliente: apiOt.cliente || undefined,
           });
 
           // Sincronizar automáticamente el estado local del paso si no está en localStorage
@@ -1043,6 +1073,38 @@ export default function TecnicoOrdenDetallePage() {
     }
   };
 
+  const handleReabrirParaEditar = async () => {
+    if (!id || reabriendoOT) return;
+    const confirmar = confirm(
+      '¿Deseas habilitar la edición de esta orden de trabajo? Pasará a estado "En Ejecución" para que puedas corregir checklists, repuestos o informe y volver a cerrarla.'
+    );
+    if (!confirmar) return;
+
+    setReabriendoOT(true);
+    setErrorGuardado('');
+    try {
+      await apiFetch(`/ordenes/${id}/transicion`, {
+        method: 'POST',
+        body: JSON.stringify({
+          estado_nuevo: 'EN_EJECUCION',
+          comentario: 'Reapertura para edición dentro de la ventana post-cierre permitida',
+        }),
+      });
+
+      if (ot) {
+        setOt({ ...ot, estado: 'EN_EJECUCION' });
+      }
+      setCurrentStep(3);
+      saveProgress({ currentStep: 3 }, true);
+      alert('¡Orden habilitada para edición! Puedes modificar checklists, repuestos y finalizar en el paso de cierre.');
+    } catch (err) {
+      console.error('Error al reabrir orden para edición:', err);
+      setErrorGuardado(mensajeDeError(err, 'No se pudo reabrir la orden para edición.'));
+    } finally {
+      setReabriendoOT(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="w-full max-w-[420px] mx-auto min-h-screen bg-zinc-50 border border-zinc-200/80 rounded-2xl flex flex-col items-center justify-center p-6 text-center">
@@ -1122,21 +1184,281 @@ export default function TecnicoOrdenDetallePage() {
   }
 
   if (ot.estado === 'COMPLETADA' || ot.estado === 'CERRADA') {
+    const fechaRef = ot.fecha_cierre || ot.updated_at || ot.created_at;
+    const diffHours = fechaRef ? (Date.now() - new Date(fechaRef).getTime()) / (1000 * 60 * 60) : 999;
+    const isEditable = horasLimite > 0 && diffHours <= horasLimite;
+    const horasRestantes = Math.max(0, Math.floor(horasLimite - diffHours));
+    const minutosRestantes = Math.max(0, Math.floor(((horasLimite - diffHours) - horasRestantes) * 60));
+
+    // Materiales utilizados con cantidad > 0
+    const repuestosUsadosList = Object.entries(repuestosCantidades)
+      .filter(([, cant]) => cant > 0)
+      .map(([matIdStr, cant]) => {
+        const matId = Number(matIdStr);
+        const itemInfo = repuestosDisponibles.find((r) => r.material_id === matId);
+        return {
+          id: matId,
+          nombre: itemInfo?.nombre || `Repuesto #${matId}`,
+          unidad: itemInfo?.unidad || 'unid.',
+          cantidad: cant,
+          fotoAntes: repuestosFotosAntes[matIdStr],
+          fotoDespues: repuestosFotosDespues[matIdStr],
+        };
+      });
+
     return (
-      <div className="w-full max-w-[420px] mx-auto min-h-screen bg-zinc-50 border border-zinc-200/80 rounded-2xl p-6 flex flex-col justify-center items-center text-center gap-4">
-        <span className="text-5xl">✅</span>
-        <h2 className="text-xl font-bold text-zinc-900">Orden Finalizada</h2>
-        <p className="text-xs text-zinc-600 leading-relaxed">
-          Esta orden de trabajo se encuentra en estado <span className="font-bold text-zinc-900">{ot.estado}</span> (Solo Lectura).
-        </p>
-        
-        <div className="flex gap-3 w-full pt-4">
-          <button
-            onClick={() => router.push('/tecnico')}
-            className="flex-1 h-11 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold active:scale-95 transition-all"
-          >
-            Volver a la Bandeja
-          </button>
+      <div className="w-full max-w-[420px] mx-auto min-h-screen bg-zinc-50 border border-zinc-200/80 rounded-2xl sm:rounded-[24px] sm:shadow-2xl flex flex-col font-sans text-zinc-900 select-none pb-24 relative overflow-x-hidden">
+        {/* Header Superior */}
+        <header className="bg-white border-b border-zinc-200/80 p-4 flex flex-col gap-2.5 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <button
+              onClick={() => router.push('/tecnico')}
+              className="flex items-center gap-1.5 text-xs font-semibold text-zinc-600 hover:text-zinc-900 cursor-pointer"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              <span>Volver a Mis Órdenes</span>
+            </button>
+            <span className="font-mono text-xs font-bold text-zinc-800 bg-zinc-100 px-2.5 py-1 rounded-lg border border-zinc-200 truncate max-w-[150px]">
+              {ot.codigo_interno}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <h1 className="text-lg font-bold text-zinc-900 leading-snug truncate">
+              {ot.equipo}
+            </h1>
+            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
+              {ot.estado}
+            </span>
+          </div>
+
+          <div className="text-[12px] text-zinc-500 flex flex-col gap-0.5">
+            <span className="truncate">📍 {ot.ubicacion}</span>
+            {ot.fecha_cierre && (
+              <span className="text-[11px] text-zinc-400">
+                Cerrada el {new Date(ot.fecha_cierre).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}
+              </span>
+            )}
+          </div>
+        </header>
+
+        {/* Contenido Principal */}
+        <div className="p-4 space-y-4">
+          {/* Banner de Estado de Edición Post-Cierre */}
+          {isEditable ? (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col gap-3 shadow-2xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-lg">⏱️</span>
+                  <span className="text-xs font-bold text-emerald-900">Edición Post-Cierre Habilitada</span>
+                </div>
+                <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                  Restan {horasRestantes}h {minutosRestantes}m
+                </span>
+              </div>
+              <p className="text-[11.5px] text-emerald-800 leading-relaxed font-normal">
+                Tu empresa permite editar órdenes cerradas durante una ventana de <span className="font-bold">{horasLimite} horas</span>. Puedes reabrir la orden para corregir checklists, evidencias o repuestos.
+              </p>
+              <button
+                onClick={handleReabrirParaEditar}
+                disabled={reabriendoOT}
+                className="w-full h-11 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {reabriendoOT ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    <span>Habilitando edición...</span>
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                    <span>Reabrir y Editar Orden</span>
+                  </>
+                )}
+              </button>
+            </div>
+          ) : (
+            <div className="bg-zinc-100 border border-zinc-200 rounded-2xl p-4 flex flex-col gap-2 shadow-2xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-lg">🔒</span>
+                  <span className="text-xs font-bold text-zinc-800">Orden Bloqueada (Solo Lectura)</span>
+                </div>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-200 text-zinc-700">
+                  Límite Expirado
+                </span>
+              </div>
+              <p className="text-[11.5px] text-zinc-600 leading-relaxed font-normal">
+                El plazo límite configurado ({horasLimite} horas post-cierre) ha concluido o no admite edición. La información registrada es permanente.
+              </p>
+            </div>
+          )}
+
+          {errorGuardado && (
+            <div role="alert" className="w-full bg-red-50 border border-red-200 rounded-xl p-2.5 text-[11px] text-red-700 font-bold text-left">
+              ⚠️ {errorGuardado}
+            </div>
+          )}
+
+          {/* Sección: Acta de Cierre y Firma */}
+          <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3 shadow-2xs">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+              Acta de Conformidad y Firma
+            </h3>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-zinc-50 p-2.5 rounded-xl border border-zinc-100">
+                <span className="text-[10px] text-zinc-400 block font-medium">Firmante:</span>
+                <span className="font-bold text-zinc-800 truncate block">
+                  {ot.firma_nombre_cliente || firmaNombreCliente || 'Cliente'}
+                </span>
+              </div>
+              <div className="bg-zinc-50 p-2.5 rounded-xl border border-zinc-100">
+                <span className="text-[10px] text-zinc-400 block font-medium">Documento / DNI:</span>
+                <span className="font-bold text-zinc-800 truncate block">
+                  {ot.firma_documento_cliente || firmaDocumentoCliente || 'No registrado'}
+                </span>
+              </div>
+            </div>
+
+            {/* Trazo de Firma */}
+            {(ot.firma_cliente || firmaDataUrl) && (
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] text-zinc-400 font-medium">Firma Digital Registrada:</span>
+                <div className="h-28 bg-zinc-50 border border-zinc-200 rounded-xl p-2 flex items-center justify-center">
+                  <img
+                    src={ot.firma_cliente ? urlDeArchivo(ot.firma_cliente) : firmaDataUrl}
+                    alt="Firma del Cliente"
+                    className="max-h-full max-w-full object-contain"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Foto de Evidencia Final */}
+            {(ot.firma_foto_evidencia || firmaFotoEvidencia) && (
+              <div className="flex flex-col gap-1 pt-1">
+                <span className="text-[10px] text-zinc-400 font-medium">Foto Evidencia de Conformidad:</span>
+                <div className="max-h-48 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50">
+                  <img
+                    src={urlDeArchivo(ot.firma_foto_evidencia || firmaFotoEvidencia)}
+                    alt="Evidencia Final"
+                    className="w-full h-auto object-cover"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Sección: Checklist Técnico */}
+          {checklistItems.length > 0 && (
+            <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-2.5 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+                  Checklist Técnico ({checklistItems.length})
+                </h3>
+              </div>
+              <div className="space-y-2">
+                {checklistItems.map((item) => {
+                  const resp = checklistRespuestas[item.id];
+                  const fotoA = checklistFotosAntes[item.id];
+                  const fotoD = checklistFotosDespues[item.id];
+                  return (
+                    <div key={item.id} className="p-2.5 bg-zinc-50 border border-zinc-200/80 rounded-xl text-xs flex flex-col gap-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-medium text-zinc-800 leading-snug">{item.pregunta}</span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                          resp === 'correcto' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                        }`}>
+                          {resp === 'correcto' ? '✓ Conforme' : '⚠️ Pendiente'}
+                        </span>
+                      </div>
+                      {(fotoA || fotoD) && (
+                        <div className="flex gap-2 pt-1">
+                          {fotoA && (
+                            <div className="flex-1 flex flex-col gap-0.5">
+                              <span className="text-[9px] text-zinc-400">Antes:</span>
+                              <img src={urlDeArchivo(fotoA)} alt="Antes" className="h-16 w-full object-cover rounded-lg border border-zinc-200" />
+                            </div>
+                          )}
+                          {fotoD && (
+                            <div className="flex-1 flex flex-col gap-0.5">
+                              <span className="text-[9px] text-zinc-400">Después:</span>
+                              <img src={urlDeArchivo(fotoD)} alt="Después" className="h-16 w-full object-cover rounded-lg border border-zinc-200" />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Sección: Protocolo de Seguridad EPP */}
+          {safetyItems.length > 0 && (
+            <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-2.5 shadow-2xs">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+                Seguridad y EPP ({safetyItems.length})
+              </h3>
+              <div className="space-y-1.5">
+                {safetyItems.map((s) => {
+                  const resp = seguridadRespuestas[s.id];
+                  return (
+                    <div key={s.id} className="p-2 bg-zinc-50 border border-zinc-200/60 rounded-xl text-xs flex items-center justify-between gap-2">
+                      <span className="text-zinc-700 text-[11.5px] truncate">{s.pregunta}</span>
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
+                        resp === 'si'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : resp === 'no'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : 'bg-zinc-100 text-zinc-500'
+                      }`}>
+                        {resp === 'si' ? 'Cumple' : resp === 'no' ? 'No Cumple' : 'N/A'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Sección: Repuestos Consumidos */}
+          {repuestosUsadosList.length > 0 && (
+            <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-2.5 shadow-2xs">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+                Repuestos Consumidos ({repuestosUsadosList.length})
+              </h3>
+              <div className="space-y-1.5">
+                {repuestosUsadosList.map((r) => (
+                  <div key={r.id} className="p-2.5 bg-zinc-50 border border-zinc-200/80 rounded-xl text-xs flex items-center justify-between">
+                    <span className="font-semibold text-zinc-800">{r.nombre}</span>
+                    <span className="px-2 py-0.5 bg-teal-50 text-teal-700 font-bold rounded-lg border border-teal-200 text-[11px]">
+                      {r.cantidad} {r.unidad}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Botón inferior de retorno */}
+          <div className="pt-2">
+            <button
+              onClick={() => router.push('/tecnico')}
+              className="w-full h-11 bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 rounded-xl text-xs font-bold active:scale-95 transition-all shadow-2xs cursor-pointer"
+            >
+              Volver a Mis Órdenes
+            </button>
+          </div>
         </div>
       </div>
     );

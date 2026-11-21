@@ -122,6 +122,49 @@ export default function OrdenesPage() {
   // Edit Modal
   const [selectedEditar, setSelectedEditar] = useState<OrdenTrabajo | null>(null);
 
+  // Modal de Configuración de Cierre (para Admin y Operador)
+  const [isConfigCierreOpen, setIsConfigCierreOpen] = useState(false);
+  const [horasEdicionPostCierre, setHorasEdicionPostCierre] = useState<number>(24);
+  const [configCierreLoading, setConfigCierreLoading] = useState(false);
+  const [configCierreMsg, setConfigCierreMsg] = useState<{ tipo: 'ok' | 'err'; texto: string } | null>(null);
+
+  useEffect(() => {
+    if (user?.empresa_id) {
+      apiFetch<{ horas_edicion_post_cierre: number }>(`/empresas/${user.empresa_id}/config`)
+        .then((cfg) => {
+          if (cfg && typeof cfg.horas_edicion_post_cierre === 'number') {
+            setHorasEdicionPostCierre(cfg.horas_edicion_post_cierre);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [user?.empresa_id]);
+
+  const handleGuardarConfigCierre = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.empresa_id || configCierreLoading) return;
+    setConfigCierreLoading(true);
+    setConfigCierreMsg(null);
+    try {
+      await apiFetch(`/empresas/${user.empresa_id}/config`, {
+        method: 'PUT',
+        body: JSON.stringify({ horas_edicion_post_cierre: Number(horasEdicionPostCierre) }),
+      });
+      setConfigCierreMsg({ tipo: 'ok', texto: 'Configuración guardada exitosamente.' });
+      setTimeout(() => {
+        setIsConfigCierreOpen(false);
+        setConfigCierreMsg(null);
+      }, 1200);
+    } catch (err) {
+      setConfigCierreMsg({
+        tipo: 'err',
+        texto: err instanceof Error ? err.message : 'Error al guardar configuración',
+      });
+    } finally {
+      setConfigCierreLoading(false);
+    }
+  };
+
   const fetchFiltersAndList = useCallback(async () => {
     await Promise.resolve();
     setLoading(true);
@@ -316,17 +359,32 @@ export default function OrdenesPage() {
           </p>
         </div>
 
-        {/* Action Button */}
+        {/* Action Buttons */}
         {isOperator && (
-          <button
-            onClick={handleOpenCrear}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-            </svg>
-            Nueva Orden
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                setConfigCierreMsg(null);
+                setIsConfigCierreOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200/90 rounded-lg text-xs font-semibold shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
+              title="Configurar ventana de tiempo para edición post-cierre de OTs por el técnico"
+            >
+              <svg className="w-3.5 h-3.5 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Edición Post-Cierre ({horasEdicionPostCierre}h)</span>
+            </button>
+            <button
+              onClick={handleOpenCrear}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+              Nueva Orden
+            </button>
+          </div>
         )}
       </div>
 
@@ -875,6 +933,98 @@ export default function OrdenesPage() {
           onSuccess={fetchFiltersAndList}
         />
       )}
+
+      {/* Modal de Configuración de Tiempo Post-Cierre (Admin / Coordinador) */}
+      <Modal
+        isOpen={isConfigCierreOpen}
+        onClose={() => setIsConfigCierreOpen(false)}
+        title="Política de Edición Post-Cierre (Perfil Técnico)"
+      >
+        <form onSubmit={handleGuardarConfigCierre} className="flex flex-col gap-4">
+          <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-600 leading-relaxed">
+            <p className="font-semibold text-zinc-800 mb-1">⏰ Control de Edición en Campo:</p>
+            Establece el tiempo límite posterior al cierre de una orden durante el cual el técnico asignado aún puede visualizar y modificar los datos del informe (checklist, repuestos consumidos, fotos o firma). Pasado este plazo, la orden queda estrictamente bloqueada en modo de solo lectura.
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-zinc-700">Preajustes comunes:</label>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+              {[
+                { label: 'Inmediato (0h)', val: 0 },
+                { label: '2 horas', val: 2 },
+                { label: '4 horas', val: 4 },
+                { label: '12 horas', val: 12 },
+                { label: '24 horas (1 día)', val: 24 },
+                { label: '48 horas (2 días)', val: 48 },
+                { label: '72 horas (3 días)', val: 72 },
+              ].map((preset) => (
+                <button
+                  key={preset.val}
+                  type="button"
+                  onClick={() => setHorasEdicionPostCierre(preset.val)}
+                  className={`px-2 py-1.5 rounded-lg text-xs font-medium border text-center transition-all cursor-pointer ${
+                    horasEdicionPostCierre === preset.val
+                      ? 'bg-teal-50 border-teal-500 text-teal-800 font-bold ring-1 ring-teal-500'
+                      : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-zinc-700">
+              Horas permitidas para edición (0 = sin edición posterior):
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="720"
+              value={horasEdicionPostCierre}
+              onChange={(e) => setHorasEdicionPostCierre(Math.max(0, parseInt(e.target.value) || 0))}
+              className="w-full px-3 py-2 border border-zinc-200 rounded-lg text-xs font-medium focus:ring-1 focus:ring-teal-500 focus:outline-none"
+              placeholder="Ej. 24"
+            />
+            <span className="text-[11px] text-zinc-500">
+              {horasEdicionPostCierre === 0
+                ? '🔒 Las órdenes cerradas quedan bloqueadas de inmediato para los técnicos.'
+                : `⏱️ El técnico dispondrá de ${horasEdicionPostCierre} hora(s) después del cierre para editar.`}
+            </span>
+          </div>
+
+          {configCierreMsg && (
+            <div
+              className={`p-2.5 rounded-lg text-xs font-medium border ${
+                configCierreMsg.tipo === 'ok'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-red-50 border-red-200 text-red-800'
+              }`}
+            >
+              {configCierreMsg.tipo === 'ok' ? '✓ ' : '⚠️ '}
+              {configCierreMsg.texto}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100">
+            <button
+              type="button"
+              onClick={() => setIsConfigCierreOpen(false)}
+              className="px-3 py-1.5 border border-zinc-200 text-zinc-700 rounded-lg text-xs font-medium hover:bg-zinc-50 cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={configCierreLoading}
+              className="px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-xs disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+            >
+              {configCierreLoading ? 'Guardando...' : 'Guardar Política'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

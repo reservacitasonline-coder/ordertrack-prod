@@ -1,4 +1,5 @@
 import { createServiceClient, errorResponse } from '../../../_lib/supabase-server'
+import { leerEmpresaConfig } from '../../../_lib/empresa-config'
 import { getCurrentUser, requireAuth } from '@/lib/server-auth'
 
 // State machine — valid transitions per role (aligned with ot_estado enum and TRANSICIONES_PERMITIDAS)
@@ -13,7 +14,7 @@ const TRANSITIONS: Record<string, string[]> = {
   ESPERANDO_REPUESTO: ['EN_EJECUCION', 'PROGRAMADA', 'ANULADA'],
   PRECIERRE: ['EN_EJECUCION', 'COMPLETADA', 'ANULADA'],
   COMPLETADA: ['CERRADA', 'EN_EJECUCION'],
-  CERRADA: [],
+  CERRADA: ['EN_EJECUCION'],
   ANULADA: [],
 }
 
@@ -24,6 +25,8 @@ const TECNICO_ALLOWED: Record<string, string[]> = {
   PAUSADA: ['EN_EJECUCION'],
   ESPERANDO_REPUESTO: ['EN_EJECUCION'],
   PRECIERRE: ['EN_EJECUCION', 'COMPLETADA'],
+  COMPLETADA: ['EN_EJECUCION'],
+  CERRADA: ['EN_EJECUCION'],
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -58,6 +61,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const allowedForTech = TECNICO_ALLOWED[ot.estado] ?? []
     if (!allowedForTech.includes(estado_nuevo)) {
       return errorResponse(`El técnico no puede ejecutar esta transición`, 403)
+    }
+
+    // Si la orden está en estado cerrado/completado y el técnico solicita reabrirla a EN_EJECUCION:
+    if (['COMPLETADA', 'CERRADA'].includes(ot.estado) && estado_nuevo === 'EN_EJECUCION') {
+      const config = await leerEmpresaConfig(supabase, ot.empresa_id)
+      const horasLimite = config?.horas_edicion_post_cierre ?? 24
+      if (horasLimite <= 0) {
+        return errorResponse('La empresa no permite la edición de órdenes después de su cierre', 403)
+      }
+      const fechaCierre = ot.fecha_cierre || ot.updated_at || ot.created_at
+      const elapsedMs = Date.now() - new Date(fechaCierre).getTime()
+      const elapsedHours = elapsedMs / (1000 * 60 * 60)
+      if (elapsedHours > horasLimite) {
+        return errorResponse(
+          `El plazo límite para editar esta orden cerrada (${horasLimite} horas) ha expirado`,
+          403
+        )
+      }
     }
   }
 

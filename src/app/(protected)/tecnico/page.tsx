@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
+import { useAuth } from '@/app/(protected)/layout';
 import { OrdenTrabajo } from '@/types';
 import { PRIORIDAD_COLORS, PRIORIDAD_LABELS } from '@/lib/constants';
 
@@ -17,6 +18,8 @@ interface MappedOT {
   estado: string;
   tecnico_asignado_id?: number;
   fecha_programada?: string;
+  fecha_cierre?: string;
+  updated_at?: string;
   hora_inicio?: string;
   hora_fin?: string;
   duracion?: string;
@@ -27,8 +30,11 @@ interface MappedOT {
 
 export default function MobileServiceManagementPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const [ordenes, setOrdenes] = useState<MappedOT[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [horasLimite, setHorasLimite] = useState<number>(24);
+  const [tabFiltro, setTabFiltro] = useState<'activas' | 'cerradas' | 'todas'>('activas');
 
   // View state switcher: 'lista' | 'mapa'
   const [viewMode, setViewMode] = useState<'lista' | 'mapa'>('lista');
@@ -43,6 +49,18 @@ export default function MobileServiceManagementPage() {
     const formatted = now.toLocaleDateString('es-ES', options);
     return `Hoy, ${formatted}`;
   }, []);
+
+  useEffect(() => {
+    if (user?.empresa_id) {
+      apiFetch<{ horas_edicion_post_cierre: number }>(`/empresas/${user.empresa_id}/config`)
+        .then((cfg) => {
+          if (cfg && typeof cfg.horas_edicion_post_cierre === 'number') {
+            setHorasLimite(cfg.horas_edicion_post_cierre);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [user?.empresa_id]);
 
   const loadBandeja = async () => {
     setLoading(true);
@@ -68,6 +86,8 @@ export default function MobileServiceManagementPage() {
             prioridad: o.prioridad || 'media',
             slaRestanteMinutos: 120,
             estado: o.estado,
+            fecha_cierre: o.fecha_cierre || undefined,
+            updated_at: o.updated_at || undefined,
             hora_inicio: parsedTime,
             fecha_asignacion: dateStr,
             lat: -12.0850 - (idx * 0.008),
@@ -94,6 +114,15 @@ export default function MobileServiceManagementPage() {
     });
   }, []);
 
+  const activas = useMemo(() => ordenes.filter(o => !['COMPLETADA', 'CERRADA'].includes(o.estado)), [ordenes]);
+  const cerradas = useMemo(() => ordenes.filter(o => ['COMPLETADA', 'CERRADA'].includes(o.estado)), [ordenes]);
+
+  const ordenesMostradas = useMemo(() => {
+    if (tabFiltro === 'activas') return activas;
+    if (tabFiltro === 'cerradas') return cerradas;
+    return ordenes;
+  }, [tabFiltro, activas, cerradas, ordenes]);
+
   const activeJob = useMemo(() => {
     return ordenes.find((ot) => ot.estado === 'EN_EJECUCION');
   }, [ordenes]);
@@ -109,10 +138,10 @@ export default function MobileServiceManagementPage() {
       {/* HEADER NORMAL (HACE SCROLL JUNTO CON LA PÁGINA) */}
       <header className="bg-white border-b border-zinc-200/80 pt-4 px-4 pb-3 flex flex-col gap-2.5 shadow-2xs">
         
-        {/* Título Principal 'Órdenes de Trabajo': font-bold, 28px, color text-zinc-900 (#18181B) */}
+        {/* Título Principal 'Mis Órdenes': font-bold, 26px, color text-zinc-900 (#18181B) */}
         <div className="flex items-center justify-between">
-          <h1 className="text-[28px] font-bold tracking-tight text-zinc-900 leading-none">
-            Órdenes de Trabajo
+          <h1 className="text-[26px] font-bold tracking-tight text-zinc-900 leading-none">
+            Mis Órdenes
           </h1>
 
           <span className="text-[11px] font-medium text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/80">
@@ -120,31 +149,54 @@ export default function MobileServiceManagementPage() {
           </span>
         </div>
 
-
         {/* Etiquetas Secundarias y Fechas: font-normal, 12px-13px, color text-zinc-500 (#71717A) */}
-        <div className="text-[12px] text-zinc-500 font-normal px-0.5 pt-0.5">
+        <div className="text-[12px] text-zinc-500 font-normal px-0.5 pt-0.5 flex justify-between items-center">
           <span>{secondaryDateText}</span>
+          <span className="text-[11px] text-zinc-400">Edición post-cierre: {horasLimite}h</span>
         </div>
       </header>
 
-      {/* SELECTOR DE VISTA (SEGMENTED CONTROL) */}
+      {/* SELECTOR DE ESTADOS (TABS MOBILE-FRIENDLY: ACTIVAS / CERRADAS / TODAS) */}
       <div className="px-4 pt-3 pb-1">
-        <div className="bg-zinc-100 p-1 rounded-xl flex items-center h-10 max-h-[40px] w-full">
+        <div className="bg-zinc-100 p-1 rounded-xl flex items-center h-10 max-h-[40px] w-full gap-1">
           <button
-            onClick={() => setViewMode('lista')}
+            onClick={() => setTabFiltro('activas')}
             className={`flex-1 flex items-center justify-center gap-1.5 h-full rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
-              viewMode === 'lista'
+              tabFiltro === 'activas'
                 ? 'bg-white text-zinc-900 shadow-xs scale-[1.01]'
                 : 'text-zinc-500 hover:text-zinc-900'
             }`}
           >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
-            </svg>
-            <span>Lista</span>
+            <span>Activas</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${tabFiltro === 'activas' ? 'bg-teal-50 text-teal-700' : 'bg-zinc-200 text-zinc-600'}`}>
+              {activas.length}
+            </span>
           </button>
 
-          {/* Vista Mapa oculta en v1.0: las coordenadas eran simuladas. */}
+          <button
+            onClick={() => setTabFiltro('cerradas')}
+            className={`flex-1 flex items-center justify-center gap-1.5 h-full rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
+              tabFiltro === 'cerradas'
+                ? 'bg-white text-zinc-900 shadow-xs scale-[1.01]'
+                : 'text-zinc-500 hover:text-zinc-900'
+            }`}
+          >
+            <span>Cerradas</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${tabFiltro === 'cerradas' ? 'bg-teal-50 text-teal-700' : 'bg-zinc-200 text-zinc-600'}`}>
+              {cerradas.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setTabFiltro('todas')}
+            className={`flex-1 flex items-center justify-center gap-1.5 h-full rounded-lg text-xs font-semibold transition-all duration-200 cursor-pointer ${
+              tabFiltro === 'todas'
+                ? 'bg-white text-zinc-900 shadow-xs scale-[1.01]'
+                : 'text-zinc-500 hover:text-zinc-900'
+            }`}
+          >
+            <span>Todas</span>
+          </button>
         </div>
       </div>
 
@@ -160,14 +212,43 @@ export default function MobileServiceManagementPage() {
               </svg>
               <span className="text-xs text-zinc-500 font-normal">Cargando órdenes de trabajo...</span>
             </div>
-          ) : ordenes.length === 0 ? (
+          ) : ordenesMostradas.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-zinc-400 bg-white border border-zinc-200 rounded-[16px] p-6 text-center shadow-xs">
-              <span className="text-3xl mb-2">🎉</span>
-              <p className="text-sm font-semibold text-zinc-800">Sin órdenes programadas para esta fecha</p>
+              <span className="text-3xl mb-2">
+                {tabFiltro === 'cerradas' ? '📑' : '🎉'}
+              </span>
+              <p className="text-sm font-semibold text-zinc-800">
+                {tabFiltro === 'activas'
+                  ? 'Sin órdenes activas en curso'
+                  : tabFiltro === 'cerradas'
+                  ? 'Sin órdenes cerradas registradas'
+                  : 'Sin órdenes programadas'}
+              </p>
+              <p className="text-xs text-zinc-500 mt-1">
+                {tabFiltro === 'cerradas'
+                  ? 'Tus órdenes finalizadas aparecerán aquí para revisión o edición dentro del plazo permitido.'
+                  : 'Buen trabajo en campo.'}
+              </p>
             </div>
           ) : (
-            ordenes.map((ot) => {
+            ordenesMostradas.map((ot) => {
               const isInProgress = ot.estado === 'EN_EJECUCION';
+              const isCerrada = ot.estado === 'COMPLETADA' || ot.estado === 'CERRADA';
+
+              let isEditable = false;
+              let tiempoRestanteTexto = '';
+              if (isCerrada) {
+                const fechaRef = ot.fecha_cierre || ot.updated_at;
+                if (fechaRef && horasLimite > 0) {
+                  const elapsedHours = (Date.now() - new Date(fechaRef).getTime()) / (1000 * 60 * 60);
+                  if (elapsedHours <= horasLimite) {
+                    isEditable = true;
+                    const hRest = Math.max(0, Math.floor(horasLimite - elapsedHours));
+                    const mRest = Math.max(0, Math.floor(((horasLimite - elapsedHours) - hRest) * 60));
+                    tiempoRestanteTexto = `${hRest}h ${mRest}m`;
+                  }
+                }
+              }
 
               return (
                 <div
@@ -176,16 +257,22 @@ export default function MobileServiceManagementPage() {
                   className={`rounded-[16px] p-4 transition-all duration-200 border cursor-pointer flex flex-col justify-between gap-3 shadow-xs active:scale-[0.99] ${
                     isInProgress
                       ? 'bg-[#FDF2E9] border-orange-200/90 shadow-xs'
+                      : isCerrada
+                      ? 'bg-zinc-50/70 border-zinc-200 hover:border-zinc-300'
                       : 'bg-white border-zinc-200 hover:border-zinc-300'
                   }`}
                 >
-                  {/* Fila Superior: Horario + Badge */}
+                  {/* Fila Superior: Horario + Badges */}
                   <div className="flex items-center justify-between gap-2">
-                    {/* Fecha y Hora de Asignación */}
+                    {/* Fecha y Hora de Asignación / Cierre */}
                     <div className="flex flex-col text-[13px] font-normal text-zinc-600">
                       <div className="flex items-center gap-1.5">
-                        <span>📅</span>
-                        <span className="font-semibold text-zinc-800">{ot.fecha_asignacion || '04/08/2026'}</span>
+                        <span>{isCerrada ? '✅' : '📅'}</span>
+                        <span className="font-semibold text-zinc-800">
+                          {isCerrada
+                            ? `Cerrada: ${ot.fecha_cierre ? new Date(ot.fecha_cierre).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }) : (ot.fecha_asignacion || 'Hoy')}`
+                            : (ot.fecha_asignacion || 'Hoy')}
+                        </span>
                       </div>
                       <div className="flex items-center gap-1 mt-0.5 text-zinc-500 text-xs">
                         <svg className="w-3.5 h-3.5 text-zinc-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
@@ -195,7 +282,7 @@ export default function MobileServiceManagementPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                       {/* Badge de Prioridad */}
                       <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border capitalize ${
                         PRIORIDAD_COLORS[ot.prioridad]?.bg || 'bg-zinc-50'
@@ -207,7 +294,7 @@ export default function MobileServiceManagementPage() {
                         {PRIORIDAD_LABELS[ot.prioridad] || ot.prioridad}
                       </span>
 
-                      {/* Texto de Badges / Indicadores ('Active', 'On going'): font-medium, 11px-12px (text-[11px]) */}
+                      {/* Badge 'En Ejecución' */}
                       {isInProgress && (
                         <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-50 border border-red-200/80 text-red-600 text-[11px] font-medium shadow-2xs">
                           <span className="relative flex h-2 w-2">
@@ -216,6 +303,21 @@ export default function MobileServiceManagementPage() {
                           </span>
                           <span>On going</span>
                         </div>
+                      )}
+
+                      {/* Badge de Estado Cerrada / Gracia */}
+                      {isCerrada && (
+                        isEditable ? (
+                          <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shadow-2xs" title={`Edición permitida dentro de ${horasLimite}h post-cierre`}>
+                            <span>⏱️</span>
+                            <span>Editable ({tiempoRestanteTexto})</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-200/80 border border-zinc-300 text-zinc-600 text-[10px] font-medium">
+                            <span>🔒</span>
+                            <span>Cerrada</span>
+                          </div>
+                        )
                       )}
                     </div>
                   </div>
@@ -244,7 +346,7 @@ export default function MobileServiceManagementPage() {
 
                     {/* Botones de Acción: font-semibold / font-medium, 14px-15px */}
                     <span className="text-[13px] font-semibold text-teal-600 flex items-center gap-1 hover:underline">
-                      <span>Ver detalles</span>
+                      <span>{isCerrada ? (isEditable ? 'Ver y Editar' : 'Ver Informe') : 'Ver detalles'}</span>
                       <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                       </svg>

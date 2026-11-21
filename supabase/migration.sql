@@ -37,6 +37,8 @@ CREATE TABLE empresas (
   activo      BOOLEAN      NOT NULL DEFAULT TRUE,
   -- Si FALSE, solo admin/operador cargan stock al kit de un técnico
   tecnico_autotransferencia BOOLEAN NOT NULL DEFAULT TRUE,
+  -- Horas posteriores al cierre durante las cuales el técnico puede editar la OT (0 = sin edición)
+  horas_edicion_post_cierre INTEGER NOT NULL DEFAULT 24,
   created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
