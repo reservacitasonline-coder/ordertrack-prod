@@ -110,10 +110,10 @@ export const NotasOtModal: React.FC<NotasOtModalProps> = ({
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[10px] text-zinc-400 font-medium">Sugerencias:</span>
             {[
-              '📌 Instrucción para campo',
-              '⚠️ Incidencia detectada',
-              '🔍 Diagnóstico previo',
-              '✅ Aprobación de cambio',
+              'Instrucción para campo',
+              'Incidencia detectada',
+              'Diagnóstico previo',
+              'Aprobación de cambio',
             ].map((chip) => (
               <button
                 key={chip}
@@ -165,7 +165,7 @@ export const NotasOtModal: React.FC<NotasOtModalProps> = ({
 
           {error && (
             <div className="p-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
-              ⚠️ {error}
+              {error}
             </div>
           )}
         </form>
@@ -208,12 +208,12 @@ export const NotasOtModal: React.FC<NotasOtModalProps> = ({
                       </span>
                       {isTech && (
                         <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
-                          🧑‍🔧 Técnico de campo
+                          Técnico de campo
                         </span>
                       )}
                       {isCoord && (
                         <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 border border-sky-300">
-                          🎧 Coordinación
+                          Coordinación
                         </span>
                       )}
                       {n.es_interna && (

@@ -13,6 +13,7 @@ const ALLOWED_KEYS = [
   'seguridadRespuestas',
   'seguridadJustificaciones',
   'checklistRespuestas',
+  'checklistNotas',
   'checklistFotosAntes',
   'checklistFotosDespues',
   'repuestosCantidades',
@@ -91,7 +92,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!draftData) {
     const [segResp, chkResp, repResp] = await Promise.all([
       supabase.from('ot_seguridad_respuestas').select('seguridad_item_id, cumple, motivo_no_cumplimiento').eq('ot_id', id),
-      supabase.from('ot_checklist_respuestas').select('plantilla_item_id, valor_booleano, foto_antes, foto_despues').eq('ot_id', id),
+      supabase.from('ot_checklist_respuestas').select('plantilla_item_id, valor_booleano, valor_texto, foto_antes, foto_despues').eq('ot_id', id),
       supabase.from('ot_repuestos_usados').select('material_id, cantidad, foto_antes, foto_despues').eq('ot_id', id),
     ])
 
@@ -105,12 +106,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     }
 
     const checklistRespuestas: Record<number, 'correcto' | 'pendiente'> = {}
+    const checklistNotas: Record<number, string> = {}
     const checklistFotosAntes: Record<number, string> = {}
     const checklistFotosDespues: Record<number, string> = {}
     for (const c of chkResp.data ?? []) {
       checklistRespuestas[c.plantilla_item_id] = c.valor_booleano ? 'correcto' : 'pendiente'
       if (c.foto_antes) checklistFotosAntes[c.plantilla_item_id] = c.foto_antes
       if (c.foto_despues) checklistFotosDespues[c.plantilla_item_id] = c.foto_despues
+      if (c.valor_texto) checklistNotas[c.plantilla_item_id] = c.valor_texto
     }
 
     // Clave = id de material (como string), igual que en la app del técnico
@@ -142,6 +145,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       seguridadRespuestas,
       seguridadJustificaciones,
       checklistRespuestas,
+      checklistNotas,
       checklistFotosAntes,
       checklistFotosDespues,
       repuestosCantidades,

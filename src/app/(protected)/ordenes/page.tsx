@@ -611,11 +611,10 @@ export default function OrdenesPage() {
                           <div className="inline-flex items-center justify-end gap-1 w-full">
                             <button
                               onClick={() => setSelectedNotas({ id: ot.id, codigoInterno: ot.codigo_interno, titulo: ot.titulo })}
-                              className="text-[11px] font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-0.5 rounded transition-colors cursor-pointer inline-flex items-center gap-1"
+                              className="text-[11px] font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-0.5 rounded transition-colors cursor-pointer"
                               title="Bitácora y detalles de trabajo"
                             >
-                              <span>💬</span>
-                              <span>Notas</span>
+                              Notas
                             </button>
                             <button
                               onClick={() => setSelectedEditar(ot)}
@@ -684,11 +683,10 @@ export default function OrdenesPage() {
                     <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-zinc-100">
                       <button
                         onClick={() => setSelectedNotas({ id: ot.id, codigoInterno: ot.codigo_interno, titulo: ot.titulo })}
-                        className="text-xs font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-1 rounded transition-colors cursor-pointer inline-flex items-center gap-1"
+                        className="text-xs font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2.5 py-1 rounded transition-colors cursor-pointer"
                         title="Bitácora y detalles de trabajo"
                       >
-                        <span>💬</span>
-                        <span>Notas</span>
+                        Notas
                       </button>
                       <button
                         onClick={() => setSelectedEditar(ot)}

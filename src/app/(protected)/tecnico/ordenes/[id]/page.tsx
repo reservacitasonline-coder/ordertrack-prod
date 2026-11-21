@@ -37,6 +37,7 @@ interface ProgressState {
   seguridadRespuestas: Record<number, 'si' | 'no' | 'na'>;
   seguridadJustificaciones?: Record<number, string>;
   checklistRespuestas: Record<number, 'correcto' | 'pendiente'>;
+  checklistNotas?: Record<number, string>;
   checklistFotosAntes?: Record<number, string>;
   checklistFotosDespues?: Record<number, string>;
   repuestosCantidades: Record<string, number>;
@@ -119,8 +120,21 @@ export default function TecnicoOrdenDetallePage() {
   const [seguridadRespuestas, setSeguridadRespuestas] = useState<Record<number, 'si' | 'no' | 'na'>>({});
   const [seguridadJustificaciones, setSeguridadJustificaciones] = useState<Record<number, string>>({});
   const [checklistRespuestas, setChecklistRespuestas] = useState<Record<number, 'correcto' | 'pendiente'>>({});
+  const [checklistNotas, setChecklistNotas] = useState<Record<number, string>>({});
   const [checklistFotosAntes, setChecklistFotosAntes] = useState<Record<number, string>>({});
   const [checklistFotosDespues, setChecklistFotosDespues] = useState<Record<number, string>>({});
+  // Diálogo y notificación in-app (sin popups nativos)
+  const [confirmModal, setConfirmModal] = useState<{
+    titulo: string;
+    mensaje: string;
+    textoConfirmar?: string;
+    textoCancelar?: string;
+    onConfirm: () => void;
+  } | null>(null);
+  const [toastMensaje, setToastMensaje] = useState<{
+    tipo: 'exito' | 'error' | 'info';
+    texto: string;
+  } | null>(null);
   // Clave = id de material (como string)
   const [repuestosCantidades, setRepuestosCantidades] = useState<Record<string, number>>({});
   const [repuestosDisponibles, setRepuestosDisponibles] = useState<RepuestoDisponible[]>([]);
@@ -346,6 +360,7 @@ export default function TecnicoOrdenDetallePage() {
       if (progress.seguridadRespuestas) setSeguridadRespuestas(progress.seguridadRespuestas);
       if (progress.seguridadJustificaciones) setSeguridadJustificaciones(progress.seguridadJustificaciones);
       if (progress.checklistRespuestas) setChecklistRespuestas(progress.checklistRespuestas);
+      if (progress.checklistNotas) setChecklistNotas(progress.checklistNotas);
       if (progress.checklistFotosAntes) setChecklistFotosAntes(progress.checklistFotosAntes);
       if (progress.checklistFotosDespues) setChecklistFotosDespues(progress.checklistFotosDespues);
       if (progress.repuestosCantidades) setRepuestosCantidades(soloIdsDeMaterial(progress.repuestosCantidades));
@@ -421,6 +436,7 @@ export default function TecnicoOrdenDetallePage() {
       seguridadRespuestas: updatedFields.seguridadRespuestas ?? current.seguridadRespuestas ?? seguridadRespuestas,
       seguridadJustificaciones: updatedFields.seguridadJustificaciones ?? current.seguridadJustificaciones ?? seguridadJustificaciones,
       checklistRespuestas: updatedFields.checklistRespuestas ?? current.checklistRespuestas ?? checklistRespuestas,
+      checklistNotas: updatedFields.checklistNotas ?? current.checklistNotas ?? checklistNotas,
       checklistFotosAntes: updatedFields.checklistFotosAntes ?? current.checklistFotosAntes ?? checklistFotosAntes,
       checklistFotosDespues: updatedFields.checklistFotosDespues ?? current.checklistFotosDespues ?? checklistFotosDespues,
       repuestosCantidades: updatedFields.repuestosCantidades ?? current.repuestosCantidades ?? repuestosCantidades,
@@ -771,7 +787,7 @@ export default function TecnicoOrdenDetallePage() {
     }
 
     if (newItems.length === 0 && !hasManual) {
-      alert('Debe ajustar la cantidad de al menos un repuesto (> 0) o llenar la descripción manual.');
+      setToastMensaje({ tipo: 'error', texto: 'Debe ajustar la cantidad de al menos un repuesto (> 0) o llenar la descripción manual.' });
       return;
     }
 
@@ -827,11 +843,11 @@ export default function TecnicoOrdenDetallePage() {
         setOt({ ...ot, estado: 'ESPERANDO_REPUESTO' });
       }
       
-      alert('Repuestos solicitados correctamente. La orden ha sido pausada.');
-      router.push('/tecnico');
+      setToastMensaje({ tipo: 'exito', texto: 'Repuestos solicitados correctamente. La orden ha sido pausada.' });
+      setTimeout(() => router.push('/tecnico'), 1200);
     } catch (e) {
       console.error('Error requesting spare parts:', e);
-      alert(`No se pudieron solicitar los repuestos: ${mensajeDeError(e, 'intente de nuevo.')}`);
+      setToastMensaje({ tipo: 'error', texto: `No se pudieron solicitar los repuestos: ${mensajeDeError(e, 'intente de nuevo.')}` });
     } finally {
       setLoading(false);
     }
@@ -981,6 +997,7 @@ export default function TecnicoOrdenDetallePage() {
         const respuestasPayload = checklistItems.map((item) => ({
           plantilla_item_id: item.id,
           valor_booleano: checklistRespuestas[item.id] === 'correcto',
+          valor_texto: checklistNotas[item.id] || null,
           foto_antes: checklistFotosAntes[item.id] || null,
           foto_despues: checklistFotosDespues[item.id] || null,
         }));
@@ -1067,8 +1084,8 @@ export default function TecnicoOrdenDetallePage() {
           setOt({ ...ot, estado: 'COMPLETADA' });
         }
         localStorage.removeItem(`ot_progress_${id}`);
-        alert('¡Orden de Trabajo finalizada con éxito!');
-        router.push('/tecnico');
+        setToastMensaje({ tipo: 'exito', texto: 'Orden de Trabajo finalizada con éxito' });
+        setTimeout(() => router.push('/tecnico'), 1200);
       }
     } catch (err) {
       console.error('Backend API cerrar failed:', err);
@@ -1089,8 +1106,8 @@ export default function TecnicoOrdenDetallePage() {
         if (ot) {
           setOt({ ...ot, estado: 'PRECIERRE' });
         }
-        alert('¡Orden de Trabajo pre-cerrada correctamente!');
-        router.push('/tecnico');
+        setToastMensaje({ tipo: 'exito', texto: 'Orden de Trabajo pre-cerrada correctamente' });
+        setTimeout(() => router.push('/tecnico'), 1200);
       }
     } catch (err) {
       console.error('Backend API transition to PRECIERRE failed:', err);
@@ -1113,7 +1130,7 @@ export default function TecnicoOrdenDetallePage() {
         }
         setCurrentStep(3);
         saveProgress({ currentStep: 3 });
-        alert('¡Orden de Trabajo reabierta!');
+        setToastMensaje({ tipo: 'exito', texto: 'Orden de Trabajo reabierta' });
       }
     } catch (err) {
       console.error('Backend API transition to EN_EJECUCION failed:', err);
@@ -1121,13 +1138,8 @@ export default function TecnicoOrdenDetallePage() {
     }
   };
 
-  const handleReabrirParaEditar = async () => {
+  const ejecutarReabrirParaEditar = async () => {
     if (!id || reabriendoOT) return;
-    const confirmar = confirm(
-      '¿Deseas habilitar la edición de esta orden de trabajo? Pasará a estado "En Ejecución" para que puedas corregir checklists, repuestos o informe y volver a cerrarla.'
-    );
-    if (!confirmar) return;
-
     setReabriendoOT(true);
     setErrorGuardado('');
     try {
@@ -1144,13 +1156,24 @@ export default function TecnicoOrdenDetallePage() {
       }
       setCurrentStep(3);
       saveProgress({ currentStep: 3 }, true);
-      alert('¡Orden habilitada para edición! Puedes modificar checklists, repuestos y finalizar en el paso de cierre.');
+      setToastMensaje({ tipo: 'exito', texto: 'Orden habilitada para edición. Puedes modificar checklists y repuestos.' });
     } catch (err) {
       console.error('Error al reabrir orden para edición:', err);
       setErrorGuardado(mensajeDeError(err, 'No se pudo reabrir la orden para edición.'));
     } finally {
       setReabriendoOT(false);
     }
+  };
+
+  const handleReabrirParaEditar = () => {
+    if (!id || reabriendoOT) return;
+    setConfirmModal({
+      titulo: 'Habilitar edición de la orden',
+      mensaje: '¿Deseas habilitar la edición de esta orden de trabajo? Pasará a estado "En Ejecución" para que puedas corregir checklists, repuestos o informe y volver a cerrarla.',
+      textoConfirmar: 'Habilitar edición',
+      textoCancelar: 'Cancelar',
+      onConfirm: () => ejecutarReabrirParaEditar(),
+    });
   };
 
   if (loading) {
@@ -1425,9 +1448,14 @@ export default function TecnicoOrdenDetallePage() {
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold shrink-0 ${
                           resp === 'correcto' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
                         }`}>
-                          {resp === 'correcto' ? '✓ Conforme' : '⚠️ Pendiente'}
+                          {resp === 'correcto' ? 'Conforme' : 'Pendiente'}
                         </span>
                       </div>
+                      {checklistNotas[item.id] && (
+                        <div className="text-[11px] text-zinc-600 bg-white p-2 rounded-lg border border-zinc-200/60">
+                          <span className="font-semibold text-zinc-700">Nota del trabajo:</span> {checklistNotas[item.id]}
+                        </div>
+                      )}
                       {(fotoA || fotoD) && (
                         <div className="flex gap-2 pt-1">
                           {fotoA && (
@@ -1583,7 +1611,6 @@ export default function TecnicoOrdenDetallePage() {
               className="flex items-center gap-1.5 px-2.5 py-1 bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer shadow-2xs"
               title="Ver y registrar detalles o notas escritas del trabajo"
             >
-              <span>💬</span>
               <span>Detalles</span>
               {notas.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-teal-600 text-white text-[10px] font-extrabold">
@@ -1592,7 +1619,7 @@ export default function TecnicoOrdenDetallePage() {
               )}
             </button>
             <span className="text-[11px] font-bold text-zinc-500">
-              ⏱️ SLA: {formatSLA(ot.slaRestanteMinutos)}
+              SLA: {formatSLA(ot.slaRestanteMinutos)}
             </span>
           </div>
         </div>
@@ -1804,7 +1831,6 @@ export default function TecnicoOrdenDetallePage() {
           <div className="space-y-4">
             <div className="bg-white border border-zinc-200 rounded-[16px] p-3 text-xs text-zinc-600 font-medium flex items-center justify-between gap-2 shadow-2xs">
               <div className="flex items-center gap-2">
-                <span>📋</span>
                 <span>Inspección técnica en terreno.</span>
               </div>
               <button
@@ -1813,7 +1839,7 @@ export default function TecnicoOrdenDetallePage() {
                 className="text-[11px] font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg border border-teal-200 transition-colors cursor-pointer shrink-0"
                 title="Agregar o consultar notas técnicas"
               >
-                💬 Notas ({notas.length})
+                Notas ({notas.length})
               </button>
             </div>
 
@@ -1837,7 +1863,7 @@ export default function TecnicoOrdenDetallePage() {
                     onClick={handleMarkAllCorrect}
                     className="text-[10px] font-bold text-teal-650 hover:text-teal-700 transition-colors flex items-center gap-1 cursor-pointer bg-teal-50 px-2.5 py-1.5 rounded-lg border border-teal-200/50"
                   >
-                    ⚡ Marcar todos como correcto
+                    Marcar todos como correcto
                   </button>
                 </div>
               )}
@@ -1880,6 +1906,24 @@ export default function TecnicoOrdenDetallePage() {
                     </button>
                   </div>
 
+                  {/* Notas del trabajo realizado para este ítem del checklist */}
+                  <div className="pt-1">
+                    <label className="text-[10px] font-bold text-zinc-500 block mb-1">
+                      Notas del trabajo a realizar:
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={checklistNotas[item.id] || ''}
+                      onChange={(e) => {
+                        const next = { ...checklistNotas, [item.id]: e.target.value };
+                        setChecklistNotas(next);
+                        saveProgress({ checklistNotas: next });
+                      }}
+                      placeholder="Detalles, observaciones o notas del trabajo a realizar..."
+                      className="w-full p-2.5 text-xs border border-zinc-200 rounded-xl bg-zinc-50 focus:bg-white focus:outline-none focus:border-teal-600 placeholder-zinc-400"
+                    />
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-100">
                     {/* Slot 1: Foto Antes */}
                     <div className="flex flex-col gap-1">
@@ -1903,7 +1947,7 @@ export default function TecnicoOrdenDetallePage() {
                               className="bg-red-600 hover:bg-red-700 text-white rounded-lg p-1.5 text-[10px] font-bold transition-colors cursor-pointer"
                               title="Eliminar"
                             >
-                              ✕ Eliminar
+                              Eliminar
                             </button>
                           </div>
                         </div>
@@ -1912,15 +1956,9 @@ export default function TecnicoOrdenDetallePage() {
                           uploadingState[`${item.id}-antes`] ? 'border-zinc-300 opacity-60' : 'border-zinc-300 hover:border-teal-600'
                         }`}>
                           {uploadingState[`${item.id}-antes`] ? (
-                            <>
-                              <span className="animate-spin text-sm">⌛</span>
-                              <span className="text-[9px] text-zinc-400 mt-1">Subiendo...</span>
-                            </>
+                            <span className="text-[9px] text-zinc-400">Subiendo...</span>
                           ) : (
-                            <>
-                              <span className="text-xs">📷</span>
-                              <span className="text-[10px] text-zinc-500 mt-0.5">Foto Antes</span>
-                            </>
+                            <span className="text-[10px] text-zinc-500">Foto Antes</span>
                           )}
                           <input
                             type="file"
@@ -1975,7 +2013,7 @@ export default function TecnicoOrdenDetallePage() {
                               className="bg-red-600 hover:bg-red-700 text-white rounded-lg p-1.5 text-[10px] font-bold transition-colors cursor-pointer"
                               title="Eliminar"
                             >
-                              ✕ Eliminar
+                              Eliminar
                             </button>
                           </div>
                         </div>
@@ -1984,15 +2022,9 @@ export default function TecnicoOrdenDetallePage() {
                           uploadingState[`${item.id}-despues`] ? 'border-zinc-300 opacity-60' : 'border-zinc-300 hover:border-teal-600'
                         }`}>
                           {uploadingState[`${item.id}-despues`] ? (
-                            <>
-                              <span className="animate-spin text-sm">⌛</span>
-                              <span className="text-[9px] text-zinc-400 mt-1">Subiendo...</span>
-                            </>
+                            <span className="text-[9px] text-zinc-400">Subiendo...</span>
                           ) : (
-                            <>
-                              <span className="text-xs">📷</span>
-                              <span className="text-[10px] text-zinc-500 mt-0.5">Foto Después</span>
-                            </>
+                            <span className="text-[10px] text-zinc-500">Foto Después</span>
                           )}
                           <input
                             type="file"
@@ -2161,7 +2193,7 @@ export default function TecnicoOrdenDetallePage() {
               onClick={handleSolicitarRepuestoFaltante}
               className="w-full h-11 p-3 border border-emerald-200 bg-emerald-50/30 hover:bg-emerald-50 text-emerald-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all mt-2 cursor-pointer active:scale-95"
             >
-              ⚠️ Solicitar Repuesto Faltante
+              Solicitar Repuesto Faltante
             </button>
           </div>
         )}
@@ -2171,7 +2203,7 @@ export default function TecnicoOrdenDetallePage() {
           <div className="space-y-4">
             {!isStep5Valid && (
               <div className="bg-red-50 border border-red-200 rounded-[16px] p-3.5 text-xs text-red-700 space-y-1">
-                <p className="font-bold">⚠️ Requisitos pendientes para el cierre:</p>
+                <p className="font-bold">Requisitos pendientes para el cierre:</p>
                 <ul className="text-[11px] list-disc pl-4 space-y-0.5">
                   {!isStep1Valid && <li>Aceptar orden</li>}
                   {!isStep2Valid && <li>Checklist seguridad incompleto</li>}
@@ -2275,7 +2307,7 @@ export default function TecnicoOrdenDetallePage() {
                   onClick={() => setShowNotasModal(true)}
                   className="px-2.5 py-1 bg-teal-50 border border-teal-200 text-teal-700 hover:bg-teal-100 text-xs font-bold rounded-lg transition-colors flex items-center gap-1 active:scale-95"
                 >
-                  💬 + Agregar
+                  + Agregar
                 </button>
               </div>
 
@@ -2610,7 +2642,6 @@ export default function TecnicoOrdenDetallePage() {
 
             <div className="flex justify-between items-center shrink-0">
               <div className="flex items-center gap-2">
-                <span className="text-lg">💬</span>
                 <div>
                   <h3 className="text-sm font-bold text-zinc-900 leading-tight">
                     Detalles y Notas del Trabajo
@@ -2625,7 +2656,7 @@ export default function TecnicoOrdenDetallePage() {
                 onClick={() => setShowNotasModal(false)}
                 className="text-zinc-400 hover:text-zinc-650 text-xs font-bold p-1 cursor-pointer"
               >
-                ✕ Cerrar
+                Cerrar
               </button>
             </div>
 
@@ -2638,11 +2669,11 @@ export default function TecnicoOrdenDetallePage() {
               {/* Sugerencias rápidas */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                 {[
-                  '📌 Diagnóstico en sitio',
-                  '⚠️ Condición previa del equipo',
-                  '🗣️ Solicitud del cliente',
-                  '⏳ Demora por acceso',
-                  '✅ Solución implementada',
+                  'Diagnóstico en sitio',
+                  'Condición previa del equipo',
+                  'Solicitud del cliente',
+                  'Demora por acceso',
+                  'Solución implementada',
                 ].map((chip) => (
                   <button
                     key={chip}
@@ -2665,7 +2696,7 @@ export default function TecnicoOrdenDetallePage() {
               />
 
               {errorNotaTecnico && (
-                <span className="text-xs text-red-600 font-medium">⚠️ {errorNotaTecnico}</span>
+                <span className="text-xs text-red-600 font-medium">{errorNotaTecnico}</span>
               )}
 
               <button
@@ -2676,9 +2707,7 @@ export default function TecnicoOrdenDetallePage() {
                 {guardandoNotaTecnico ? (
                   <span>Guardando detalle...</span>
                 ) : (
-                  <>
-                    <span>📝 Guardar Detalle de Trabajo</span>
-                  </>
+                  <span>Guardar Detalle de Trabajo</span>
                 )}
               </button>
             </form>
@@ -2716,12 +2745,12 @@ export default function TecnicoOrdenDetallePage() {
                           </span>
                           {isTech && (
                             <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
-                              🧑‍🔧 Técnico
+                              Técnico
                             </span>
                           )}
                           {isCoord && (
                             <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-sky-100 text-sky-800 border border-sky-300">
-                              🎧 Coordinador
+                              Coordinador
                             </span>
                           )}
                         </div>
@@ -2742,6 +2771,58 @@ export default function TecnicoOrdenDetallePage() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Diálogo de Confirmación In-App (sin popups nativos) */}
+      {confirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-zinc-200 space-y-4 animate-in fade-in">
+            <div className="space-y-1.5">
+              <h4 className="text-sm font-bold text-zinc-900">{confirmModal.titulo}</h4>
+              <p className="text-xs text-zinc-600 leading-relaxed">{confirmModal.mensaje}</p>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmModal(null)}
+                className="px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition-colors cursor-pointer"
+              >
+                {confirmModal.textoCancelar || 'Cancelar'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const action = confirmModal.onConfirm;
+                  setConfirmModal(null);
+                  action();
+                }}
+                className="px-3.5 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors cursor-pointer"
+              >
+                {confirmModal.textoConfirmar || 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Notificación Toast In-App (sin popups nativos) */}
+      {toastMensaje && (
+        <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[90%] p-3.5 rounded-xl shadow-lg border text-xs font-semibold flex items-center justify-between gap-2 transition-all ${
+          toastMensaje.tipo === 'error'
+            ? 'bg-red-50 text-red-800 border-red-200'
+            : toastMensaje.tipo === 'exito'
+            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            : 'bg-zinc-900 text-white border-zinc-800'
+        }`}>
+          <span>{toastMensaje.texto}</span>
+          <button
+            type="button"
+            onClick={() => setToastMensaje(null)}
+            className="p-1 rounded text-xs font-bold hover:opacity-75 cursor-pointer shrink-0"
+          >
+            Cerrar
+          </button>
         </div>
       )}
 

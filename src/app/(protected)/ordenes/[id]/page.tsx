@@ -99,6 +99,7 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
   const [nuevaNota, setNuevaNota] = useState('');
   const [notaInterna, setNotaInterna] = useState(true);
   const [notaLoading, setNotaLoading] = useState(false);
+  const [notaError, setNotaError] = useState<string | null>(null);
 
   // Attachment upload action
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -161,6 +162,7 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
     if (!nuevaNota.trim()) return;
 
     setNotaLoading(true);
+    setNotaError(null);
     try {
       const created = await apiFetch<OTNota>(`/ordenes/${otId}/notas`, {
         method: 'POST',
@@ -174,7 +176,7 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
       setNotas([created, ...notas]);
       setNuevaNota('');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al guardar la nota');
+      setNotaError(err instanceof Error ? err.message : 'Error al guardar la nota');
     } finally {
       setNotaLoading(false);
     }
@@ -455,45 +457,51 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                   <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wide">Resultados del Checklist</span>
                   <div className="flex flex-col gap-2 bg-white rounded-lg">
                     {checklistRespuestas.map((ans, idx) => (
-                      <div key={idx} className="flex justify-between items-center text-xs p-2.5 bg-zinc-50/50 rounded-lg border border-zinc-100">
-                        <span className="font-semibold text-zinc-700 max-w-[240px]">
-                          {ans.pregunta || ans.plantilla_item?.pregunta || getQuestionText(ans.plantilla_item_id)}
-                        </span>
-                        <span className="text-zinc-900 font-bold flex items-center gap-2">
-                          {typeof ans.valor_booleano === 'boolean' && (ans.valor_booleano ? 'SÍ' : 'NO')}
-                          {ans.valor_numerico !== null && ans.valor_numerico !== undefined && ans.valor_numerico}
-                          {ans.valor_texto !== null && ans.valor_texto !== undefined && ans.valor_texto}
-                          {ans.ruta_foto && (
-                            <a
-                              href={getFileUrl(ans.ruta_foto)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-teal-600 font-semibold hover:underline flex items-center gap-1"
-                            >
-                              📷 Ver Foto
-                            </a>
-                          )}
-                          {ans.foto_antes && (
-                            <a
-                              href={getFileUrl(ans.foto_antes)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-teal-600 font-semibold hover:underline flex items-center gap-1"
-                            >
-                              📷 Antes
-                            </a>
-                          )}
-                          {ans.foto_despues && (
-                            <a
-                              href={getFileUrl(ans.foto_despues)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-teal-600 font-semibold hover:underline flex items-center gap-1"
-                            >
-                              📷 Después
-                            </a>
-                          )}
-                        </span>
+                      <div key={idx} className="flex flex-col gap-1.5 p-2.5 bg-zinc-50/50 rounded-lg border border-zinc-100 text-xs">
+                        <div className="flex justify-between items-center">
+                          <span className="font-semibold text-zinc-700 max-w-[240px]">
+                            {ans.pregunta || ans.plantilla_item?.pregunta || getQuestionText(ans.plantilla_item_id)}
+                          </span>
+                          <span className="text-zinc-900 font-bold flex items-center gap-2">
+                            {typeof ans.valor_booleano === 'boolean' && (ans.valor_booleano ? 'SÍ' : 'NO')}
+                            {ans.valor_numerico !== null && ans.valor_numerico !== undefined && ans.valor_numerico}
+                            {ans.ruta_foto && (
+                              <a
+                                href={getFileUrl(ans.ruta_foto)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-teal-600 font-semibold hover:underline"
+                              >
+                                Ver Foto
+                              </a>
+                            )}
+                            {ans.foto_antes && (
+                              <a
+                                href={getFileUrl(ans.foto_antes)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-teal-600 font-semibold hover:underline"
+                              >
+                                Antes
+                              </a>
+                            )}
+                            {ans.foto_despues && (
+                              <a
+                                href={getFileUrl(ans.foto_despues)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-teal-600 font-semibold hover:underline"
+                              >
+                                Después
+                              </a>
+                            )}
+                          </span>
+                        </div>
+                        {ans.valor_texto && (
+                          <div className="text-[11px] text-zinc-600 bg-white p-2 rounded border border-zinc-200/80">
+                            <span className="font-semibold text-zinc-700">Nota del trabajo:</span> {ans.valor_texto}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -670,14 +678,19 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
 
             {/* Note form */}
             <form onSubmit={handleAgregarNota} className="flex flex-col gap-3">
+              {notaError && (
+                <div className="p-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
+                  {notaError}
+                </div>
+              )}
               {/* Plantillas rápidas */}
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="text-[10px] text-zinc-400 font-medium">Sugerencias:</span>
                 {[
-                  '📌 Instrucción para campo',
-                  '⚠️ Incidencia detectada',
-                  '🔍 Diagnóstico previo',
-                  '✅ Aprobación de cambio',
+                  'Instrucción para campo',
+                  'Incidencia detectada',
+                  'Diagnóstico previo',
+                  'Aprobación de cambio',
                 ].map((chip) => (
                   <button
                     key={chip}
@@ -748,12 +761,12 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                           </span>
                           {isTech && (
                             <span className="text-[9px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1 py-0.2 rounded-sm">
-                              🧑‍🔧 Técnico de campo
+                              Técnico de campo
                             </span>
                           )}
                           {isCoord && (
                             <span className="text-[9px] font-bold text-sky-800 bg-sky-100 border border-sky-300 px-1 py-0.2 rounded-sm">
-                              🎧 Coordinación
+                              Coordinación
                             </span>
                           )}
                           {n.es_interna && (
