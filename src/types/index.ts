@@ -43,6 +43,25 @@ export interface EmpresaResumen {
   ruc: string;
 }
 
+export interface SlaConfig {
+  critica: number;
+  alta: number;
+  media: number;
+  baja: number;
+}
+
+export interface SlaEvaluation {
+  objetivo_horas: number;
+  origen: 'contrato' | 'empresa' | 'default';
+  minutos_efectivos: number;
+  minutos_pausados: number;
+  porcentaje_consumido: number;
+  minutos_restantes: number;
+  estado: SLAStatus;
+  vencida: boolean;
+  cumplido: boolean | null;
+}
+
 export interface ClienteResumen {
   id: number;
   empresa_id: number;
@@ -50,6 +69,7 @@ export interface ClienteResumen {
   ruc: string;
   telefono?: string | null;
   direccion?: string | null;
+  contrato?: ContratoCliente | null;
 }
 
 export interface ContratoCliente {
@@ -208,6 +228,15 @@ export interface DashboardConteos {
     tiempo_medio_ejecucion_minutos: number;
     porcentaje_ots_con_checklist: number;
     ranking_tecnicos: { nombre: string; completadas: number }[];
+    sla?: {
+      porcentaje_cumplimiento: number | null;
+      cumplidas: number;
+      incumplidas: number;
+      en_riesgo: number;
+      vencidas_activas: number;
+      evaluadas_cerradas: number;
+      evaluadas_activas: number;
+    };
   };
 }
 

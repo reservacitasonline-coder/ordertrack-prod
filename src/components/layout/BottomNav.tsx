@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/app/(protected)/layout';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { signOut } from '@/lib/auth';
 import { ROL_LABELS } from '@/lib/constants';
 
@@ -20,6 +21,7 @@ export const BottomNav: React.FC = () => {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAuth();
+  const confirm = useConfirm();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [prevPathname, setPrevPathname] = useState(pathname);
 
@@ -57,9 +59,15 @@ export const BottomNav: React.FC = () => {
   }, [isMenuOpen]);
 
   const handleLogout = async () => {
-    if (confirm('¿Cerrar sesión de la aplicación?')) {
+    const ok = await confirm({
+      title: 'Cerrar sesión',
+      description: 'Se cerrará tu sesión actual en este dispositivo.',
+      confirmLabel: 'Cerrar sesión',
+      variant: 'danger',
+    });
+    if (ok) {
       await signOut();
-      router.replace('/login');
+      window.location.href = '/login';
     }
   };
 

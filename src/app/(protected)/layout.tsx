@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { TopBar } from '@/components/layout/TopBar';
 import { BottomNav } from '@/components/layout/BottomNav';
+import { CommandPalette } from '@/components/layout/CommandPalette';
+import { ToastProvider } from '@/components/ui/ToastProvider';
+import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import { Spinner } from '@/components/ui/Spinner';
 import { apiFetch, ApiError } from '@/lib/api';
 import { Usuario, UsuarioResumen } from '@/types';
@@ -32,7 +35,6 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
   const fetchFullProfile = useCallback(async () => {
     const data = await apiFetch<Usuario>('/auth/me');
     setFullProfile(data);
-    // Poblar también el resumen ligero que usan Sidebar y BottomNav
     setUser({
       id: data.id,
       nombre: data.nombre,
@@ -67,7 +69,7 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
 
   if (isLoading || !user) {
     return (
-      <div className="min-h-screen bg-zinc-50 flex flex-col justify-center items-center">
+      <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center">
         <Spinner size="lg" />
         <span className="text-xs text-zinc-500 font-medium mt-3">Validando credenciales...</span>
       </div>
@@ -76,30 +78,36 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
 
   return (
     <AuthContext.Provider value={{ user, fullProfile, refreshProfile: fetchFullProfile }}>
-      <div className="flex h-screen bg-zinc-50 overflow-hidden">
-        {/* Persistent Left Sidebar */}
-        <div className="hidden md:flex shrink-0">
-          <Sidebar />
-        </div>
+      <ToastProvider>
+        <ConfirmProvider>
+          <div className="flex h-screen bg-slate-50 overflow-hidden">
+            {/* Persistent Left Sidebar */}
+            <div className="hidden md:flex shrink-0">
+              <Sidebar />
+            </div>
 
-        {/* Right Main Panel */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-          {/* Persistent Header */}
-          <div className="fixed top-0 left-0 right-0 md:static z-30 shrink-0">
-            <TopBar />
+            {/* Right Main Panel */}
+            <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+              {/* Persistent Header */}
+              <div className="fixed top-0 left-0 right-0 md:static z-30 shrink-0">
+                <TopBar />
+              </div>
+
+              {/* Scrolling Main Content */}
+              <main className="flex-1 overflow-y-auto pt-20 pb-24 md:py-7 px-4 md:px-8">
+                <div className="max-w-7xl mx-auto flex flex-col gap-6">
+                  {children}
+                </div>
+              </main>
+
+              {/* Mobile Bottom Navigation Bar */}
+              <BottomNav />
+            </div>
           </div>
 
-          {/* Scrolling Main Content */}
-          <main className="flex-1 overflow-y-auto pt-20 pb-24 md:py-8 px-4 md:px-8">
-            <div className="max-w-7xl mx-auto flex flex-col gap-6 md:gap-8">
-              {children}
-            </div>
-          </main>
-
-          {/* Mobile Bottom Navigation Bar */}
-          <BottomNav />
-        </div>
-      </div>
+          <CommandPalette />
+        </ConfirmProvider>
+      </ToastProvider>
     </AuthContext.Provider>
   );
 }
