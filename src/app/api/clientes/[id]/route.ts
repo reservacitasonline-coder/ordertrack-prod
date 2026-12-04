@@ -2,8 +2,16 @@ import { createServiceClient, errorResponse } from '../../_lib/supabase-server'
 import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
 
 const BUCKET_CONTRATOS = 'contratos'
+const CLIENTE_CAMPOS_EDITAR = ['nombre', 'ruc', 'email', 'telefono', 'activo'] as const
 
-async function getContratoData(supabase: ReturnType<typeof createServiceClient>, id: string) {
+async function getContratoData(
+  supabase: ReturnType<typeof createServiceClient>,
+  id: string,
+  dbContrato?: unknown
+) {
+  if (dbContrato && typeof dbContrato === 'object') {
+    return dbContrato
+  }
   try {
     const { data: fileData, error: fileErr } = await supabase.storage
       .from(BUCKET_CONTRATOS)
@@ -26,6 +34,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const rolesErr = requireRoles(user!, ['superadmin', 'admin', 'operador'])
   if (rolesErr) return rolesErr
 
+  if (user!.rol !== 'superadmin' && !user!.empresa_id) {
+    return errorResponse('Usuario sin empresa asignada', 403)
+  }
+
   const { id } = await params
   const supabase = createServiceClient()
 
@@ -36,9 +48,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { data: cliente, error } = await query.single()
   if (error || !cliente) return errorResponse('Cliente no encontrado', 404)
 
-  // Cargar metadatos de contrato, OTs asociadas y equipos vinculados
   const [contrato, ordenesRes, equiposRes] = await Promise.all([
-    getContratoData(supabase, id),
+    getContratoData(supabase, id, (cliente as Record<string, unknown>).contrato),
     supabase
       .from('ordenes_trabajo')
       .select('id, codigo_interno, titulo, estado, prioridad, created_at, fecha_programada')
@@ -55,7 +66,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const allOrdenes = ordenesRes.data ?? []
   const total_ordenes = allOrdenes.length
   const ordenes_activas = allOrdenes.filter(
-    (o) => !['COMPLETADA', 'CERRADA', 'ANULADA'].includes(o.estado)
+    (o) => !['COMPLETADA', 'CERRADA', 'ANULADA', 'RECHAZADA'].includes(o.estado)
   ).length
   const ordenes_completadas = allOrdenes.filter((o) =>
     ['COMPLETADA', 'CERRADA'].includes(o.estado)
@@ -80,21 +91,23 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
   const user = await getCurrentUser()
   const authErr = requireAuth(user)
   if (authErr) return authErr
-  // Edición permitida EXCLUSIVAMENTE para superadmin y admin
   const rolesErr = requireRoles(user!, ['superadmin', 'admin'])
   if (rolesErr) return rolesErr
 
-  const { id } = await params
-  const supabase = createServiceClient()
-  const body = await request.json()
-
-  const { contrato, ...clienteFields } = body
-
-  if (user!.rol !== 'superadmin') {
-    delete clienteFields.empresa_id
+  if (user!.rol !== 'superadmin' && !user!.empresa_id) {
+    return errorResponse('Usuario sin empresa asignada', 403)
   }
 
-  let updatedCliente = null
+  const { id } = await params
+  const supabase = createServiceClient()
+  const body = (await request.json()) as Record<string, unknown>
+
+  const clienteFields: Record<string, unknown> = {}
+  for (const key of CLIENTE_CAMPOS_EDITAR) {
+    if (body[key] !== undefined) clienteFields[key] = body[key]
+  }
+
+  let updatedCliente: Record<string, unknown> | null = null
   if (Object.keys(clienteFields).length > 0) {
     let query = supabase.from('clientes').update(clienteFields).eq('id', id)
     if (user!.rol !== 'superadmin') {
@@ -102,20 +115,20 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
     const { data, error } = await query.select().single()
     if (error || !data) return errorResponse(error?.message || 'Error al actualizar cliente', 400)
-    updatedCliente = data
+    updatedCliente = data as Record<string, unknown>
   } else {
     let query = supabase.from('clientes').select('*').eq('id', id)
     if (user!.rol !== 'superadmin') {
       query = query.eq('empresa_id', user!.empresa_id)
     }
     const { data } = await query.single()
-    updatedCliente = data
+    if (!data) return errorResponse('Cliente no encontrado', 404)
+    updatedCliente = data as Record<string, unknown>
   }
 
-  // Si se proporcionó información de contrato, persistir en bucket privado 'contratos'
-  let savedContrato = null
-  if (contrato !== undefined) {
-    const buffer = Buffer.from(JSON.stringify(contrato))
+  let savedContrato: unknown = null
+  if (body.contrato !== undefined) {
+    const buffer = Buffer.from(JSON.stringify(body.contrato))
     const { error: uploadErr } = await supabase.storage
       .from(BUCKET_CONTRATOS)
       .upload(`${id}/metadata.json`, buffer, {
@@ -124,12 +137,21 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       })
 
     if (!uploadErr) {
-      savedContrato = contrato
+      savedContrato = body.contrato
     } else {
-      console.error('Error al guardar metadatos de contrato:', uploadErr)
+      console.error('Error al guardar metadatos de contrato en Storage:', uploadErr)
     }
+
+    // Espejo opcional en columna DB `clientes.contrato` si la migración ya está aplicada
+    await supabase
+      .from('clientes')
+      .update({ contrato: body.contrato })
+      .eq('id', id)
+      .then(() => {
+        if (!savedContrato) savedContrato = body.contrato
+      }, () => {})
   } else {
-    savedContrato = await getContratoData(supabase, id)
+    savedContrato = await getContratoData(supabase, id, updatedCliente.contrato)
   }
 
   return Response.json({
@@ -149,6 +171,10 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const rolesErr = requireRoles(user!, ['superadmin', 'admin'])
   if (rolesErr) return rolesErr
 
+  if (user!.rol !== 'superadmin' && !user!.empresa_id) {
+    return errorResponse('Usuario sin empresa asignada', 403)
+  }
+
   const { id } = await params
   const supabase = createServiceClient()
   let query = supabase.from('clientes').delete().eq('id', id)
@@ -158,8 +184,6 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { error } = await query
   if (error) return errorResponse(error.message)
 
-  // Limpiar metadatos de contrato en storage si existen
   await supabase.storage.from(BUCKET_CONTRATOS).remove([`${id}/metadata.json`]).catch(() => {})
-
   return new Response(null, { status: 204 })
 }

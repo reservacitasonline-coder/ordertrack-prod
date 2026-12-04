@@ -97,12 +97,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     updateFields.plantilla_id = plantilla_ids.length > 0 ? Number(plantilla_ids[0]) : null
   }
 
+  const plantilla_seguridad_ids = Array.isArray(body.plantilla_seguridad_ids)
+    ? (body.plantilla_seguridad_ids as unknown[])
+    : undefined
+
   // Toda referencia debe pertenecer a la empresa de la orden
   const refErr = await validarRefsOT(supabase, empresaOt, {
     cliente_id: updateFields.cliente_id,
     tecnico_asignado_id: updateFields.tecnico_asignado_id,
     plantilla_id: updateFields.plantilla_id,
     plantilla_ids,
+    plantilla_seguridad_ids,
     equipo_principal_id: updateFields.equipo_principal_id,
   })
   if (refErr) return errorResponse(refErr, 400)
@@ -118,10 +123,6 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
 
   // Update plantillas de seguridad associations if provided
-  const plantilla_seguridad_ids = Array.isArray(body.plantilla_seguridad_ids)
-    ? (body.plantilla_seguridad_ids as unknown[])
-    : undefined
-
   if (plantilla_seguridad_ids !== undefined) {
     try {
       await supabase.from('ot_seguridad_plantillas').delete().eq('ot_id', id)

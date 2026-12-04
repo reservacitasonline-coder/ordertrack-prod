@@ -83,11 +83,21 @@ function idsValidos(valores: unknown[]): number[] | null {
   return out
 }
 
+export function esFuncionInexistente(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  return (
+    error.code === 'PGRST202' ||
+    error.code === '42883' ||
+    Boolean(error.message?.includes('Could not find the function'))
+  )
+}
+
 export interface RefsOT {
   cliente_id?: unknown
   tecnico_asignado_id?: unknown
   plantilla_id?: unknown
   plantilla_ids?: unknown
+  plantilla_seguridad_ids?: unknown
   equipo_principal_id?: unknown
 }
 
@@ -149,6 +159,20 @@ export async function validarRefsOT(
       .eq('empresa_id', empresaId)
       .maybeSingle()
     if (!data) return 'El equipo no pertenece a su empresa'
+  }
+
+  if (Array.isArray(refs.plantilla_seguridad_ids) && refs.plantilla_seguridad_ids.length > 0) {
+    const ids = idsValidos(refs.plantilla_seguridad_ids)
+    if (!ids) return 'plantilla_seguridad_ids inválido'
+    const unicos = Array.from(new Set(ids))
+    const { data } = await supabase
+      .from('plantillas_seguridad')
+      .select('id')
+      .in('id', unicos)
+      .eq('empresa_id', empresaId)
+    if ((data ?? []).length !== unicos.length) {
+      return 'Alguna plantilla de seguridad no pertenece a su empresa'
+    }
   }
 
   return null

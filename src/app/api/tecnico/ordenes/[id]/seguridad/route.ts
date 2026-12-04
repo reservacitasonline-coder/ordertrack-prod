@@ -103,7 +103,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       estado_anterior: ot.estado,
       estado_nuevo: ot.estado,
       usuario_id: user!.id,
-      comentario: '⚠️ ALERTA DE SEGURIDAD ELÉCTRICA: Ítem crítico del protocolo de seguridad no cumplido.',
+      comentario: 'ALERTA DE SEGURIDAD: Ítem crítico del protocolo de seguridad no cumplido.',
       origen: 'sistema',
     })
   }

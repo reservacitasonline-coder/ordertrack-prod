@@ -128,6 +128,7 @@ export async function POST(request: Request) {
     tecnico_asignado_id: resolvedTecnicoId,
     plantilla_id: resolvedPlantillaId,
     plantilla_ids,
+    plantilla_seguridad_ids,
     equipo_principal_id: otFields.equipo_principal_id,
   })
   if (refErr) return errorResponse(refErr, 400)

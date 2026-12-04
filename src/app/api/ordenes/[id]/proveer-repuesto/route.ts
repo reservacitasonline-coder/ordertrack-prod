@@ -13,6 +13,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { ot, error: accessErr } = await verifyOtAccess(supabase, id, user!)
   if (accessErr || !ot) return accessErr!
 
+  if (['COMPLETADA', 'CERRADA', 'ANULADA', 'RECHAZADA'].includes(ot.estado)) {
+    return errorResponse(`No se pueden proveer repuestos en una orden en estado ${ot.estado}`, 400)
+  }
+
   const body = await request.json().catch(() => null)
   const fecha_estimada = body?.fecha_estimada
   if (typeof fecha_estimada !== 'string' || Number.isNaN(Date.parse(fecha_estimada))) {
@@ -36,7 +40,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (updErr) return errorResponse(updErr.message)
 
   await supabase.from('ot_eventos').insert({
-    ot_id: parseInt(id),
+    ot_id: parseInt(id, 10),
     estado_anterior: ot.estado,
     estado_nuevo: ot.estado,
     usuario_id: user!.id,

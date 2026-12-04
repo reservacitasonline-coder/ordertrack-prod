@@ -2,6 +2,7 @@ import { createServiceClient, errorResponse } from '../../../_lib/supabase-serve
 import {
   COLUMNA_AUTOTRANSFERENCIA,
   COLUMNA_HORAS_EDICION_POST_CIERRE,
+  COLUMNA_SLA_CONFIG,
   esColumnaInexistente,
   leerEmpresaConfig,
 } from '../../../_lib/empresa-config'
@@ -56,6 +57,23 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return errorResponse('horas_edicion_post_cierre debe ser un número entre 0 y 720 horas', 400)
     }
     updatePayload[COLUMNA_HORAS_EDICION_POST_CIERRE] = Math.round(horas)
+  }
+
+  if ('sla_config' in body) {
+    const raw = body.sla_config as Record<string, unknown> | null
+    if (!raw || typeof raw !== 'object') {
+      return errorResponse('sla_config debe ser un objeto con prioridades critica, alta, media y baja', 400)
+    }
+    const keys = ['critica', 'alta', 'media', 'baja'] as const
+    const cleanSla: Record<string, number> = {}
+    for (const k of keys) {
+      const val = Number(raw[k])
+      if (!Number.isFinite(val) || val < 1 || val > 720) {
+        return errorResponse(`El SLA para prioridad "${k}" debe estar entre 1 y 720 horas`, 400)
+      }
+      cleanSla[k] = Math.round(val)
+    }
+    updatePayload[COLUMNA_SLA_CONFIG] = cleanSla
   }
 
   if (Object.keys(updatePayload).length === 0) {
