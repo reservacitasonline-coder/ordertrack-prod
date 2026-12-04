@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "node --experimental-strip-types --test \"src/__tests__/*.test.ts\"",
     "test:e2e": "playwright test",
-    "test:e2e:live": "E2E_LIVE=1 playwright test"
+    "test:e2e:live": "E2E_LIVE=1 playwright test",
+    "db:migrate": "node supabase/migrate.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
