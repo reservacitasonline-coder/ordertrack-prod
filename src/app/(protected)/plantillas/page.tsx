@@ -10,6 +10,8 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/ToastProvider';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { apiFetch } from '@/lib/api';
 import type { CategoriaSeguridad, PlantillaSeguridad, PlantillaSeguridadItem } from '@/types';
 
@@ -35,17 +37,19 @@ interface Plantilla {
 }
 
 const CATEGORIA_LABELS: Record<CategoriaSeguridad, { label: string; icon: string; color: string }> = {
-  ELECTRICO: { label: 'Riesgo Eléctrico', icon: '⚡', color: 'bg-amber-50 text-amber-800 border-amber-200' },
-  LOTO: { label: 'Bloqueo y Etiquetado (LOTO)', icon: '🔒', color: 'bg-red-50 text-red-800 border-red-200' },
-  ALTURAS: { label: 'Trabajos en Altura', icon: '🧗', color: 'bg-blue-50 text-blue-800 border-blue-200' },
-  EPP: { label: 'EPP Dieléctrico y Arco', icon: '🦺', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  GENERAL: { label: 'Seguridad General', icon: '🛡️', color: 'bg-zinc-100 text-zinc-800 border-zinc-200' },
-  ESPACIO_CONFINADO: { label: 'Espacio Confinado', icon: '🚪', color: 'bg-purple-50 text-purple-800 border-purple-200' },
+  ELECTRICO: { label: 'Riesgo Eléctrico', icon: 'EL', color: 'bg-amber-50 text-amber-800 border-amber-200' },
+  LOTO: { label: 'Bloqueo y Etiquetado (LOTO)', icon: 'LO', color: 'bg-red-50 text-red-800 border-red-200' },
+  ALTURAS: { label: 'Trabajos en Altura', icon: 'AL', color: 'bg-blue-50 text-blue-800 border-blue-200' },
+  EPP: { label: 'EPP Dieléctrico y Arco', icon: 'EP', color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  GENERAL: { label: 'Seguridad General', icon: 'SG', color: 'bg-zinc-100 text-zinc-800 border-zinc-200' },
+  ESPACIO_CONFINADO: { label: 'Espacio Confinado', icon: 'EC', color: 'bg-purple-50 text-purple-800 border-purple-200' },
 };
 
 export default function PlantillasAdminPage() {
   const { user } = useAuth();
-  const canManage = user?.rol === 'admin' || user?.rol === 'superadmin' || user?.rol === 'operador' || (user?.rol as string) === 'coordinador';
+  const toast = useToast();
+  const confirm = useConfirm();
+  const canManage = user?.rol === 'admin' || user?.rol === 'superadmin' || user?.rol === 'operador';
   const [activeTab, setActiveTab] = useState<'tecnicas' | 'seguridad'>('seguridad');
 
   // ── Tab 1: Plantillas Técnicas State ───────────────────────
@@ -186,7 +190,7 @@ export default function PlantillasAdminPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!titulo.trim()) {
-      alert('El título es requerido');
+      toast.warning('El título de la plantilla es obligatorio.');
       return;
     }
 
@@ -204,29 +208,38 @@ export default function PlantillasAdminPage() {
           method: 'PUT',
           body: JSON.stringify(payload),
         });
+        toast.success('Plantilla técnica actualizada.');
       } else {
         await apiFetch('/plantillas', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
+        toast.success('Plantilla técnica creada.');
       }
 
       setIsOpen(false);
       fetchPlantillas();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al guardar plantilla');
+      toast.error(err instanceof Error ? err.message : 'Error al guardar plantilla');
       setLoading(false);
     }
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('¿Está seguro de eliminar esta plantilla técnica?')) return;
+    const ok = await confirm({
+      title: 'Eliminar plantilla técnica',
+      description: 'Se eliminará esta plantilla del catálogo de checklists técnicos.',
+      confirmLabel: 'Eliminar',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setLoading(true);
     try {
       await apiFetch(`/plantillas/${id}`, { method: 'DELETE' });
+      toast.success('Plantilla eliminada.');
       fetchPlantillas();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al eliminar plantilla');
+      toast.error(err instanceof Error ? err.message : 'Error al eliminar plantilla');
       setLoading(false);
     }
   };
@@ -235,9 +248,10 @@ export default function PlantillasAdminPage() {
     setLoading(true);
     try {
       await apiFetch(`/plantillas/${id}/duplicar`, { method: 'POST' });
+      toast.success('Plantilla duplicada.');
       fetchPlantillas();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al duplicar plantilla');
+      toast.error(err instanceof Error ? err.message : 'Error al duplicar plantilla');
       setLoading(false);
     }
   };
@@ -317,11 +331,11 @@ export default function PlantillasAdminPage() {
   const handleSaveSeguridad = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!segTitulo.trim()) {
-      alert('El título de la plantilla de seguridad es requerido');
+      toast.warning('El título del protocolo de seguridad es obligatorio.');
       return;
     }
     if (segItems.length === 0) {
-      alert('Debe agregar al menos una pregunta o verificación a la plantilla de seguridad');
+      toast.warning('Agregue al menos una verificación al protocolo de seguridad.');
       return;
     }
 
@@ -340,29 +354,38 @@ export default function PlantillasAdminPage() {
           method: 'PUT',
           body: JSON.stringify(payload),
         });
+        toast.success('Protocolo de seguridad actualizado.');
       } else {
         await apiFetch('/plantillas/seguridad', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
+        toast.success('Protocolo de seguridad creado.');
       }
 
       setIsSegOpen(false);
       fetchPlantillasSeguridad();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al guardar plantilla de seguridad');
+      toast.error(err instanceof Error ? err.message : 'Error al guardar plantilla de seguridad');
       setLoading(false);
     }
   };
 
   const handleDeleteSeguridad = async (id: number) => {
-    if (!confirm('¿Está seguro de eliminar esta plantilla de seguridad?')) return;
+    const ok = await confirm({
+      title: 'Eliminar protocolo de seguridad',
+      description: 'Se eliminará este protocolo de seguridad del catálogo.',
+      confirmLabel: 'Eliminar',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setLoading(true);
     try {
       await apiFetch(`/plantillas/seguridad/${id}`, { method: 'DELETE' });
+      toast.success('Protocolo eliminado.');
       fetchPlantillasSeguridad();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al eliminar plantilla de seguridad');
+      toast.error(err instanceof Error ? err.message : 'Error al eliminar plantilla de seguridad');
       setLoading(false);
     }
   };
@@ -371,9 +394,10 @@ export default function PlantillasAdminPage() {
     setLoading(true);
     try {
       await apiFetch(`/plantillas/seguridad/${id}/duplicar`, { method: 'POST' });
+      toast.success('Protocolo duplicado.');
       fetchPlantillasSeguridad();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al duplicar plantilla de seguridad');
+      toast.error(err instanceof Error ? err.message : 'Error al duplicar plantilla de seguridad');
       setLoading(false);
     }
   };

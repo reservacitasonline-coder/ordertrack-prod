@@ -155,7 +155,12 @@ export default function ClientesPage() {
                     {c.activo ? 'Activo' : 'Inactivo'}
                   </Badge>
                 </div>
-                <span className="text-[10px] text-zinc-400 font-medium">RUC: {c.ruc}</span>
+                <span className="text-[11px] text-zinc-500 font-mono">RUC: {c.ruc}</span>
+                {c.contrato?.sla_horas_comprometido && (
+                  <span className="inline-flex self-start mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200 tabular-nums">
+                    SLA Contrato: {c.contrato.sla_horas_comprometido}h
+                  </span>
+                )}
 
                 <div className="flex flex-col gap-1 mt-2 text-xs text-zinc-500">
                   <div className="flex items-center gap-1.5">
@@ -182,10 +187,11 @@ export default function ClientesPage() {
                 </Link>
                 {isAdmin && (
                   <button
+                    type="button"
                     onClick={() => setClienteParaEditar(c)}
-                    className="text-xs text-zinc-700 hover:text-zinc-950 font-medium border border-zinc-200 hover:bg-zinc-50 px-2.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1"
+                    className="text-xs text-zinc-700 hover:text-zinc-950 font-medium border border-zinc-200 hover:bg-zinc-50 px-2.5 py-1.5 rounded-lg transition-all cursor-pointer"
                   >
-                    ✏️ Editar
+                    Editar
                   </button>
                 )}
               </div>

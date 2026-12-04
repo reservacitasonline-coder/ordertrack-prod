@@ -9,6 +9,8 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/ToastProvider';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { apiFetch } from '@/lib/api';
 import { RepuestoMaterial } from '@/types';
 
@@ -32,6 +34,8 @@ const UNIDADES_COMUNES = [
 
 export default function RepuestosCatalogPage() {
   const { user } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
   const canManage = user?.rol === 'admin' || user?.rol === 'superadmin' || user?.rol === 'operador';
   const canViewFinancials = user?.rol !== 'operador' && user?.rol !== 'tecnico';
   const [repuestos, setRepuestos] = useState<RepuestoMaterial[]>([]);
@@ -92,11 +96,11 @@ export default function RepuestosCatalogPage() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre.trim() || !codigo.trim()) {
-      alert('Nombre y código son obligatorios');
+      toast.warning('Nombre y código son obligatorios.');
       return;
     }
     if (!unidad.trim()) {
-      alert('La unidad de medida es obligatoria');
+      toast.warning('La unidad de medida es obligatoria.');
       return;
     }
 
@@ -119,29 +123,38 @@ export default function RepuestosCatalogPage() {
           method: 'PUT',
           body: JSON.stringify(payload)
         });
+        toast.success('Material actualizado correctamente.');
       } else {
         await apiFetch('/repuestos', {
           method: 'POST',
           body: JSON.stringify(payload)
         });
+        toast.success('Material agregado al catálogo.');
       }
 
       setIsOpen(false);
       fetchRepuestos();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al guardar repuesto');
+      toast.error(err instanceof Error ? err.message : 'Error al guardar repuesto');
       setLoading(false);
     }
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('¿Está seguro de eliminar este repuesto del catálogo?')) return;
+    const ok = await confirm({
+      title: 'Eliminar repuesto del catálogo',
+      description: 'Esta acción eliminará el material del catálogo de la empresa.',
+      confirmLabel: 'Eliminar',
+      variant: 'danger',
+    });
+    if (!ok) return;
     setLoading(true);
     try {
       await apiFetch(`/repuestos/${id}`, { method: 'DELETE' });
+      toast.success('Repuesto eliminado.');
       fetchRepuestos();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al eliminar repuesto');
+      toast.error(err instanceof Error ? err.message : 'Error al eliminar repuesto');
       setLoading(false);
     }
   };

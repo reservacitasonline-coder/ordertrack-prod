@@ -13,6 +13,8 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/ToastProvider';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { apiFetch } from '@/lib/api';
 import { ROL_LABELS } from '@/lib/constants';
 import { Empresa, Usuario, RolUsuario } from '@/types';
@@ -20,6 +22,8 @@ import { Empresa, Usuario, RolUsuario } from '@/types';
 export default function EmpresaDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
   const { user } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
   
   // Unwrap params using React.use()
   const unwrappedParams = use(params);
@@ -127,14 +131,21 @@ export default function EmpresaDetallePage({ params }: { params: Promise<{ id: s
   };
 
   const handleDesactivarEmpresa = async () => {
-    if (!confirm('¿Está seguro de suspender temporalmente este tenant?')) return;
+    const ok = await confirm({
+      title: 'Suspender empresa',
+      description: 'Se suspenderá el acceso a esta empresa conservando todo el historial de órdenes.',
+      confirmLabel: 'Suspender empresa',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       const updated = await apiFetch<Empresa>(`/empresas/${empresaId}`, {
         method: 'DELETE',
       });
       setEmpresa(updated);
+      toast.success('Empresa suspendida.');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al suspender la empresa');
+      toast.error(err instanceof Error ? err.message : 'Error al suspender la empresa');
     }
   };
 
@@ -220,14 +231,21 @@ export default function EmpresaDetallePage({ params }: { params: Promise<{ id: s
   };
 
   const handleDesactivarUsuario = async (id: number) => {
-    if (!confirm('¿Está seguro de suspender a este usuario?')) return;
+    const ok = await confirm({
+      title: 'Suspender usuario',
+      description: 'El usuario quedará inactivo y no podrá ingresar hasta reactivarse.',
+      confirmLabel: 'Suspender',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await apiFetch(`/usuarios/${id}`, {
         method: 'DELETE',
       });
+      toast.success('Usuario suspendido.');
       fetchEmpresaAndUsers();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al suspender el usuario');
+      toast.error(err instanceof Error ? err.message : 'Error al suspender el usuario');
     }
   };
 

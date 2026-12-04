@@ -11,6 +11,8 @@ import { Select } from '@/components/ui/Select';
 import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { useToast } from '@/components/ui/ToastProvider';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { EditarClienteModal } from '@/components/clientes/EditarClienteModal';
 import { apiFetch } from '@/lib/api';
 import { PRIORIDAD_LABELS, PRIORIDAD_COLORS, ESTADO_LABELS, ESTADO_COLORS } from '@/lib/constants';
@@ -18,6 +20,8 @@ import { Cliente, PrioridadCliente, PrioridadOT } from '@/types';
 
 export default function ClienteDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { user } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
   
   // Unwrap params using React.use()
   const unwrappedParams = use(params);
@@ -90,13 +94,21 @@ export default function ClienteDetallePage({ params }: { params: Promise<{ id: s
   };
 
   const handleDesactivarPrioridad = async (pid: number) => {
+    const ok = await confirm({
+      title: 'Eliminar mapeo de prioridad',
+      description: 'Se eliminará esta equivalencia de prioridad para el cliente.',
+      confirmLabel: 'Eliminar',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await apiFetch(`/clientes/${clienteId}/prioridades/${pid}`, {
         method: 'DELETE',
       });
       setPrioridades(prioridades.filter((p) => p.id !== pid));
+      toast.success('Mapeo de prioridad eliminado.');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al eliminar mapeo');
+      toast.error(err instanceof Error ? err.message : 'Error al eliminar mapeo');
     }
   };
 
@@ -307,45 +319,48 @@ export default function ClienteDetallePage({ params }: { params: Promise<{ id: s
         <div className="lg:col-span-2 flex flex-col gap-6">
           <Card className="flex flex-col gap-5">
             {/* Tabs Bar */}
-            <div className="flex border-b border-zinc-200 gap-6">
+            <div className="flex border-b border-zinc-200 gap-6 overflow-x-auto">
               <button
+                type="button"
                 onClick={() => setActiveTab('prioridades')}
-                className={`pb-3 font-bold text-xs transition-colors cursor-pointer border-b-2 -mb-[1px] flex items-center gap-1.5 ${
+                className={`pb-3 font-semibold text-xs transition-colors cursor-pointer border-b-2 -mb-[1px] flex items-center gap-1.5 whitespace-nowrap ${
                   activeTab === 'prioridades'
                     ? 'border-teal-600 text-teal-700'
                     : 'border-transparent text-zinc-500 hover:text-zinc-800'
                 }`}
               >
-                ⚖️ Matriz de Prioridades (SLA)
-                <span className="bg-zinc-100 text-zinc-600 px-1.5 py-0.5 rounded-full text-[10px]">
+                Matriz de Prioridades (SLA)
+                <span className="bg-zinc-100 text-zinc-600 px-1.5 py-0.5 rounded-full text-[10px] tabular-nums">
                   {prioridades.length}
                 </span>
               </button>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('ordenes')}
-                className={`pb-3 font-bold text-xs transition-colors cursor-pointer border-b-2 -mb-[1px] flex items-center gap-1.5 ${
+                className={`pb-3 font-semibold text-xs transition-colors cursor-pointer border-b-2 -mb-[1px] flex items-center gap-1.5 whitespace-nowrap ${
                   activeTab === 'ordenes'
                     ? 'border-teal-600 text-teal-700'
                     : 'border-transparent text-zinc-500 hover:text-zinc-800'
                 }`}
               >
-                📋 Órdenes de Trabajo
-                <span className="bg-zinc-100 text-zinc-600 px-1.5 py-0.5 rounded-full text-[10px]">
-                  {cliente.ultimas_ordenes?.length ?? 0}
+                Órdenes de Trabajo
+                <span className="bg-zinc-100 text-zinc-600 px-1.5 py-0.5 rounded-full text-[10px] tabular-nums">
+                  {cliente.stats?.total_ordenes ?? cliente.ultimas_ordenes?.length ?? 0}
                 </span>
               </button>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('equipos')}
-                className={`pb-3 font-bold text-xs transition-colors cursor-pointer border-b-2 -mb-[1px] flex items-center gap-1.5 ${
+                className={`pb-3 font-semibold text-xs transition-colors cursor-pointer border-b-2 -mb-[1px] flex items-center gap-1.5 whitespace-nowrap ${
                   activeTab === 'equipos'
                     ? 'border-teal-600 text-teal-700'
                     : 'border-transparent text-zinc-500 hover:text-zinc-800'
                 }`}
               >
-                ⚙️ Equipos en Campo
-                <span className="bg-zinc-100 text-zinc-600 px-1.5 py-0.5 rounded-full text-[10px]">
+                Equipos en Campo
+                <span className="bg-zinc-100 text-zinc-600 px-1.5 py-0.5 rounded-full text-[10px] tabular-nums">
                   {cliente.equipos?.length ?? 0}
                 </span>
               </button>
@@ -450,7 +465,7 @@ export default function ClienteDetallePage({ params }: { params: Promise<{ id: s
                     <p className="text-[11px] text-zinc-500 mt-0.5">Últimos servicios solicitados o ejecutados bajo contrato.</p>
                   </div>
                   <Link
-                    href={`/ordenes`}
+                    href={`/ordenes?cliente_id=${cliente.id}`}
                     className="text-xs font-semibold text-teal-600 hover:text-teal-700"
                   >
                     Ver todas las OTs →

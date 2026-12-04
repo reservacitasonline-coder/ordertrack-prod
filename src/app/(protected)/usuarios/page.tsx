@@ -12,6 +12,8 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/ToastProvider';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { apiFetch } from '@/lib/api';
 import { ROL_LABELS } from '@/lib/constants';
 import { Usuario, Empresa, RolUsuario } from '@/types';
@@ -19,6 +21,8 @@ import { Usuario, Empresa, RolUsuario } from '@/types';
 export default function UsuariosPage() {
   const router = useRouter();
   const { user } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
 
   // States
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
@@ -160,14 +164,21 @@ export default function UsuariosPage() {
   };
 
   const handleDesactivarUsuario = async (id: number) => {
-    if (!confirm('¿Está seguro de suspender temporalmente este usuario?')) return;
+    const ok = await confirm({
+      title: 'Suspender usuario',
+      description: 'El usuario perderá acceso inmediato al sistema pero se conservará su historial de órdenes.',
+      confirmLabel: 'Suspender',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await apiFetch(`/usuarios/${id}`, {
         method: 'DELETE',
       });
+      toast.success('Usuario suspendido.');
       fetchUsersAndTenants();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al desactivar el usuario');
+      toast.error(err instanceof Error ? err.message : 'Error al desactivar el usuario');
     }
   };
 

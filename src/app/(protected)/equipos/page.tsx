@@ -13,7 +13,10 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/ToastProvider';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { apiFetch } from '@/lib/api';
+import { EQUIPO_ESTADOS } from '@/lib/constants';
 import { Equipo, EquipoCategoria, EquipoTipo } from '@/types';
 
 type Tab = 'equipos' | 'tipos' | 'categorias';
@@ -24,7 +27,9 @@ function EquiposContent() {
   const clienteIdParam = searchParams.get('cliente_id');
 
   const { user } = useAuth();
-  const canManage = user?.rol === 'admin' || user?.rol === 'superadmin' || user?.rol === 'operador' || (user?.rol as string) === 'coordinador';
+  const toast = useToast();
+  const confirm = useConfirm();
+  const canManage = user?.rol === 'admin' || user?.rol === 'superadmin' || user?.rol === 'operador';
   const [activeTab, setActiveTab] = useState<Tab>('equipos');
 
   // Filter & Search
@@ -197,20 +202,28 @@ function EquiposContent() {
         await apiFetch('/equipos/categorias', { method: 'POST', body: JSON.stringify(payload) });
       }
       setCatModal(false);
+      toast.success(catEditId ? 'Categoría actualizada.' : 'Categoría creada.');
       fetchCategorias();
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Error al guardar categoría');
+      toast.error(e instanceof Error ? e.message : 'Error al guardar categoría');
     } finally {
       setCatSaving(false);
     }
   };
   const handleCatDelete = async (id: number) => {
-    if (!confirm('¿Desea desactivar esta categoría de equipos?')) return;
+    const ok = await confirm({
+      title: 'Desactivar categoría',
+      description: 'Se desactivará esta categoría de equipos.',
+      confirmLabel: 'Desactivar',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await apiFetch(`/equipos/categorias/${id}`, { method: 'DELETE' });
+      toast.success('Categoría desactivada.');
       fetchCategorias();
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Error al eliminar');
+      toast.error(e instanceof Error ? e.message : 'Error al eliminar');
     }
   };
 
@@ -231,11 +244,11 @@ function EquiposContent() {
   };
   const handleTipoSave = async () => {
     if (!tipoCategoriaId) {
-      alert('Selecciona una categoría');
+      toast.warning('Seleccione una categoría.');
       return;
     }
     if (!tipoNombre.trim()) {
-      alert('Ingresa el nombre del tipo');
+      toast.warning('Ingrese el nombre del tipo.');
       return;
     }
     setTipoSaving(true);
@@ -251,20 +264,28 @@ function EquiposContent() {
         await apiFetch('/equipos/tipos', { method: 'POST', body: JSON.stringify(payload) });
       }
       setTipoModal(false);
+      toast.success(tipoEditId ? 'Tipo actualizado.' : 'Tipo creado.');
       fetchTipos();
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Error al guardar tipo');
+      toast.error(e instanceof Error ? e.message : 'Error al guardar tipo');
     } finally {
       setTipoSaving(false);
     }
   };
   const handleTipoDelete = async (id: number) => {
-    if (!confirm('¿Desea desactivar este tipo de equipo?')) return;
+    const ok = await confirm({
+      title: 'Desactivar tipo de equipo',
+      description: 'Se desactivará este tipo de equipo del catálogo.',
+      confirmLabel: 'Desactivar',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await apiFetch(`/equipos/tipos/${id}`, { method: 'DELETE' });
+      toast.success('Tipo de equipo desactivado.');
       fetchTipos();
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Error al eliminar');
+      toast.error(e instanceof Error ? e.message : 'Error al eliminar');
     }
   };
 
@@ -275,10 +296,9 @@ function EquiposContent() {
     try {
       let catId = nuevoTipoCatId ? Number(nuevoTipoCatId) : (categorias[0]?.id || null);
       if (!catId) {
-        // Create default category if none exists
         const resCat = await apiFetch<EquipoCategoria>('/equipos/categorias', {
           method: 'POST',
-          body: JSON.stringify({ nombre: 'General y Equipos', icono: '🔧' }),
+          body: JSON.stringify({ nombre: 'General y Equipos' }),
         });
         catId = resCat.id;
         fetchCategorias();
@@ -296,8 +316,9 @@ function EquiposContent() {
       setEquipoTipoId(String(resTipo.id));
       setNuevoTipoNombre('');
       setMostrarCrearTipoRapido(false);
+      toast.success('Tipo creado y seleccionado.');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Error al crear tipo rápido');
+      toast.error(err instanceof Error ? err.message : 'Error al crear tipo rápido');
     } finally {
       setCreandoTipoRapido(false);
     }
@@ -388,12 +409,19 @@ function EquiposContent() {
   };
 
   const handleEquipoDelete = async (id: number) => {
-    if (!confirm('¿Desea dar de baja este equipo del inventario?')) return;
+    const ok = await confirm({
+      title: 'Dar de baja equipo',
+      description: 'El equipo se marcará como inactivo en el inventario de campo.',
+      confirmLabel: 'Dar de baja',
+      variant: 'danger',
+    });
+    if (!ok) return;
     try {
       await apiFetch(`/equipos/${id}`, { method: 'DELETE' });
+      toast.success('Equipo dado de baja.');
       fetchEquipos(clienteFiltro || undefined);
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Error al eliminar equipo');
+      toast.error(e instanceof Error ? e.message : 'Error al eliminar equipo');
     }
   };
 
@@ -606,8 +634,10 @@ function EquiposContent() {
                       let estadoBadge = { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', label: 'Operativo' };
                       if (estado === 'EN_MANTENIMIENTO') {
                         estadoBadge = { bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', label: 'Mantenimiento' };
-                      } else if (estado === 'FUERA_DE_SERVICIO') {
-                        estadoBadge = { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', label: 'Fuera de Servicio' };
+                      } else if (estado === 'INOPERATIVO' || estado === 'FUERA_DE_SERVICIO') {
+                        estadoBadge = { bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', label: 'Inoperativo' };
+                      } else if (estado === 'DE_BAJA') {
+                        estadoBadge = { bg: 'bg-zinc-100', text: 'text-zinc-600', border: 'border-zinc-200', label: 'De Baja' };
                       }
 
                       return (
@@ -927,11 +957,7 @@ function EquiposContent() {
               label="Estado Operativo"
               value={equipoEstado}
               onChange={(e) => setEquipoEstado(e.target.value)}
-              options={[
-                { value: 'OPERATIVO', label: '🟢 Operativo' },
-                { value: 'EN_MANTENIMIENTO', label: '🟡 En Mantenimiento' },
-                { value: 'FUERA_DE_SERVICIO', label: '🔴 Fuera de Servicio' },
-              ]}
+              options={EQUIPO_ESTADOS.map((s) => ({ value: s.value, label: s.label }))}
             />
           </div>
 
