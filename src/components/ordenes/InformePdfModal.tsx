@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { OrdenTrabajo, OTEvento, OTNota } from '@/types';
 import { ESTADO_LABELS, PRIORIDAD_LABELS } from '@/lib/constants';
+import { Button } from '@/components/ui/Button';
 
 export interface ChecklistRespuestaItem {
   id?: number;
@@ -47,15 +49,25 @@ export interface SeguridadRespuestaItem {
   } | null;
 }
 
+export interface EncuestaResumenItem {
+  puntuacion?: number;
+  calificacion?: number;
+  comentario?: string | null;
+  comentarios?: string | null;
+}
+
 interface InformePdfModalProps {
   isOpen: boolean;
   onClose: () => void;
   ot: OrdenTrabajo;
+  empresaNombre?: string | null;
+  empresaRuc?: string | null;
   checklistRespuestas: ChecklistRespuestaItem[];
   repuestosUsados: RepuestoUsadoItem[];
   seguridadRespuestas: SeguridadRespuestaItem[];
   notas: OTNota[];
   eventos: OTEvento[];
+  encuesta?: EncuestaResumenItem | null;
   getFileUrl: (filename: string | null) => string;
 }
 
@@ -63,15 +75,18 @@ export const InformePdfModal: React.FC<InformePdfModalProps> = ({
   isOpen,
   onClose,
   ot,
+  empresaNombre,
+  empresaRuc,
   checklistRespuestas,
   repuestosUsados,
   seguridadRespuestas,
   notas,
   eventos,
+  encuesta,
   getFileUrl,
 }) => {
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [logoSize, setLogoSize] = useState<number>(80);
+  const [logoSize, setLogoSize] = useState<number>(56);
   const [includeSafety, setIncludeSafety] = useState(true);
   const [includeTechnical, setIncludeTechnical] = useState(true);
   const [includeSpares, setIncludeSpares] = useState(true);
@@ -81,29 +96,50 @@ export const InformePdfModal: React.FC<InformePdfModalProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.classList.remove('ot-printing');
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setLogoUrl(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-    }
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) return;
+    const reader = new FileReader();
+    reader.onloadend = () => setLogoUrl(reader.result as string);
+    reader.readAsDataURL(file);
   };
 
   const triggerPrint = () => {
-    window.print();
+    document.body.classList.add('ot-printing');
+    const cleanup = () => {
+      document.body.classList.remove('ot-printing');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(() => {
+      window.print();
+    }, 60);
   };
 
-  // Helper to format date cleanly
-  const formatDate = (dateStr: string | null) => {
-    if (!dateStr) return 'N/A';
+  const formatDate = (dateStr: string | null | undefined) => {
+    if (!dateStr) return '—';
     try {
       const date = new Date(dateStr);
-      return date.toLocaleDateString('es-ES', {
+      if (Number.isNaN(date.getTime())) return '—';
+      return date.toLocaleDateString('es-PE', {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
@@ -115,496 +151,529 @@ export const InformePdfModal: React.FC<InformePdfModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 print:p-0 print:bg-white print:static">
-      {/* Dynamic Print CSS override to isolate printing to the document wrapper only */}
-      <style jsx global>{`
-        @media print {
-          html, body {
-            background-color: #ffffff !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            height: auto !important;
-          }
-          /* Hide EVERYTHING in the page */
-          body > * {
-            display: none !important;
-          }
-          /* Display ONLY this modal container */
-          #print-modal-root {
-            display: block !important;
-            position: absolute !important;
-            left: 0 !important;
-            top: 0 !important;
-            width: 100% !important;
-            height: auto !important;
-            padding: 0 !important;
-            margin: 0 !important;
-            background: #ffffff !important;
-            box-shadow: none !important;
-          }
-          #print-modal-root * {
-            visibility: visible;
-          }
-          /* Hide Sidebar */
-          .print-sidebar {
-            display: none !important;
-          }
-          /* Main sheet takes full size */
-          .print-preview-container {
-            padding: 0 !important;
-            background: #ffffff !important;
-            overflow: visible !important;
-            width: 100% !important;
-            height: auto !important;
-          }
-          .print-sheet {
-            width: 100% !important;
-            max-width: 100% !important;
-            min-height: 0 !important;
-            border: none !important;
-            box-shadow: none !important;
-            padding: 20mm !important;
-            margin: 0 !important;
-            page-break-after: avoid;
-          }
-          .page-break {
-            page-break-before: always;
-          }
-          .avoid-break {
-            page-break-inside: avoid;
-          }
-        }
-      `}</style>
+  const calcDurationMinutes = (from?: string | null, to?: string | null): number | null => {
+    if (!from || !to) return null;
+    const diff = Math.round((new Date(to).getTime() - new Date(from).getTime()) / 60000);
+    return Number.isFinite(diff) && diff >= 0 ? diff : null;
+  };
 
-      <div
-        id="print-modal-root"
-        className="bg-white rounded-3xl w-full max-w-6xl h-[90vh] flex overflow-hidden shadow-2xl print:shadow-none print:w-full print:h-auto print:rounded-none print:overflow-visible"
-      >
-        {/* Left Config Panel */}
-        <div className="print-sidebar w-80 bg-zinc-50 border-r border-zinc-200 p-6 flex flex-col gap-6 shrink-0 overflow-y-auto">
-          <div className="flex flex-col gap-1">
-            <h2 className="text-lg font-bold text-zinc-950">Informe Técnico</h2>
-            <p className="text-xs text-zinc-550 font-semibold">Configuración de exportación PDF</p>
-          </div>
+  const trasladoMin = calcDurationMinutes(ot.fecha_salida, ot.fecha_llegada);
+  const ejecucionMin = calcDurationMinutes(ot.fecha_llegada || ot.fecha_inicio_real, ot.fecha_cierre);
+  const ratingValue = encuesta ? (encuesta.puntuacion ?? encuesta.calificacion ?? null) : null;
+  const ratingComment = encuesta ? (encuesta.comentario ?? encuesta.comentarios ?? null) : null;
 
-          <hr className="border-zinc-200" />
-
-          {/* Logo Section */}
-          <div className="flex flex-col gap-3">
-            <span className="text-xs font-black text-zinc-700 uppercase tracking-wider">Logo de Empresa</span>
-            {logoUrl ? (
-              <div className="relative border border-zinc-200 rounded-xl p-2.5 flex items-center justify-between bg-white shadow-3xs">
-                <img src={logoUrl} alt="Logo preview" className="max-h-10 object-contain rounded" />
-                <button
-                  onClick={() => setLogoUrl(null)}
-                  className="text-red-500 text-xs font-bold hover:underline cursor-pointer"
-                >
-                  Quitar
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="w-full py-4 border-2 border-dashed border-zinc-250 hover:border-zinc-400 rounded-xl bg-white text-xs font-black text-zinc-500 flex flex-col gap-1.5 items-center justify-center transition-all cursor-pointer"
-              >
-                <span>➕ Cargar Logotipo</span>
-                <span className="text-[10px] text-zinc-400 font-bold">PNG o JPG (Máx. 2MB)</span>
-              </button>
-            )}
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleLogoUpload}
-              accept="image/*"
-              className="hidden"
+  const renderReportSheet = () => (
+    <div className="bg-white text-zinc-900 flex flex-col gap-6 font-sans">
+      {/* Corporate Letterhead */}
+      <div className="flex justify-between items-start border-b-2 border-zinc-900 pb-4 gap-4">
+        <div className="flex flex-col gap-1.5">
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt="Logotipo corporativo"
+              style={{ height: `${logoSize}px` }}
+              className="object-contain self-start mb-1"
             />
-
-            {logoUrl && (
-              <div className="flex flex-col gap-1">
-                <div className="flex justify-between text-xs text-zinc-650 font-bold">
-                  <span>Tamaño del Logo</span>
-                  <span>{logoSize}px</span>
-                </div>
-                <input
-                  type="range"
-                  min="40"
-                  max="140"
-                  value={logoSize}
-                  onChange={(e) => setLogoSize(Number(e.target.value))}
-                  className="w-full accent-zinc-900 h-1.5 bg-zinc-200 rounded-lg cursor-pointer"
-                />
+          ) : (
+            <div className="flex items-center gap-2 mb-1">
+              <div className="w-7 h-7 rounded-md bg-teal-700 text-white flex items-center justify-center font-bold text-xs">
+                OT
               </div>
+              <div className="flex flex-col leading-tight">
+                <span className="text-sm font-bold text-zinc-900">{empresaNombre || 'OrderTrack'}</span>
+                {empresaRuc && <span className="text-[10px] font-mono text-zinc-500">RUC {empresaRuc}</span>}
+              </div>
+            </div>
+          )}
+          <h1 className="text-lg font-bold tracking-tight text-zinc-950">
+            INFORME TÉCNICO DE SERVICIO
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-600">
+            <span className="font-mono font-semibold text-zinc-900">{ot.codigo_interno}</span>
+            {ot.codigo_externo && (
+              <span className="font-mono text-zinc-500">· Ref. Cliente: {ot.codigo_externo}</span>
             )}
-          </div>
-
-          <hr className="border-zinc-200" />
-
-          {/* Options checkboxes */}
-          <div className="flex flex-col gap-3.5">
-            <span className="text-xs font-black text-zinc-700 uppercase tracking-wider">Secciones a Incluir</span>
-            
-            <label className="flex items-center gap-3 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeSafety}
-                onChange={(e) => setIncludeSafety(e.target.checked)}
-                className="w-4 h-4 rounded text-zinc-950 accent-zinc-950"
-              />
-              <span>Checklist de Seguridad</span>
-            </label>
-
-            <label className="flex items-center gap-3 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeTechnical}
-                onChange={(e) => setIncludeTechnical(e.target.checked)}
-                className="w-4 h-4 rounded text-zinc-950 accent-zinc-950"
-              />
-              <span>Checklist Técnico</span>
-            </label>
-
-            <label className="flex items-center gap-3 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeSpares}
-                onChange={(e) => setIncludeSpares(e.target.checked)}
-                className="w-4 h-4 rounded text-zinc-950 accent-zinc-950"
-              />
-              <span>Repuestos y Materiales</span>
-            </label>
-
-            <label className="flex items-center gap-3 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeNotes}
-                onChange={(e) => setIncludeNotes(e.target.checked)}
-                className="w-4 h-4 rounded text-zinc-950 accent-zinc-950"
-              />
-              <span>Bitácora / Notas de Campo</span>
-            </label>
-
-            <label className="flex items-center gap-3 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeSignatures}
-                onChange={(e) => setIncludeSignatures(e.target.checked)}
-                className="w-4 h-4 rounded text-zinc-950 accent-zinc-950"
-              />
-              <span>Firmas y Conformidad</span>
-            </label>
-
-            <label className="flex items-center gap-3 text-xs font-semibold text-zinc-700 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={includeEvents}
-                onChange={(e) => setIncludeEvents(e.target.checked)}
-                className="w-4 h-4 rounded text-zinc-950 accent-zinc-950"
-              />
-              <span>Historial de Eventos</span>
-            </label>
-          </div>
-
-          <div className="mt-auto flex flex-col gap-3">
-            <button
-              onClick={triggerPrint}
-              className="w-full h-12 bg-zinc-900 hover:bg-zinc-950 text-white rounded-xl text-sm font-black transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-95 shadow-md"
-            >
-              <span>🖨️</span>
-              <span>Imprimir / PDF</span>
-            </button>
-            <button
-              onClick={onClose}
-              className="w-full h-11 bg-white hover:bg-zinc-50 border border-zinc-250 text-zinc-700 rounded-xl text-xs font-bold transition-all cursor-pointer active:scale-95"
-            >
-              Volver al Detalle
-            </button>
           </div>
         </div>
 
-        {/* Right Preview Area */}
-        <div className="print-preview-container flex-1 bg-zinc-150 p-8 overflow-y-auto flex justify-center print:bg-white print:p-0 print:overflow-visible">
-          {/* Printable sheet container */}
-          <div className="print-sheet w-[794px] min-h-[1123px] bg-white border border-zinc-250 p-12 shadow-md flex flex-col gap-8 print:border-none print:shadow-none print:w-full print:p-0 print:min-h-0 print:gap-7">
-            
-            {/* Report Header */}
-            <div className="flex justify-between items-start border-b-2 border-zinc-900 pb-5">
-              <div className="flex flex-col gap-2">
-                {logoUrl ? (
-                  <img src={logoUrl} alt="Company Logo" style={{ height: `${logoSize}px` }} className="object-contain self-start mb-2" />
-                ) : (
-                  <div className="h-10 px-3 border-2 border-dashed border-zinc-300 rounded flex items-center justify-center text-[10px] text-zinc-450 font-bold uppercase tracking-wider mb-2">
-                    [ LOGOTIPO DE EMPRESA ]
-                  </div>
-                )}
-                <h1 className="text-xl font-black tracking-tight text-zinc-900">INFORME TÉCNICO DE TRABAJO</h1>
-                <span className="text-xs text-zinc-500 font-bold">Orden de Trabajo ID: #{ot.codigo_interno}</span>
-              </div>
-              <div className="flex flex-col items-end gap-1.5 text-right">
-                <span className={`px-2.5 py-1 rounded-md text-[10px] font-black border uppercase tracking-wider ${
-                  ot.estado === 'COMPLETADA' || ot.estado === 'CERRADA'
-                    ? 'bg-green-50 border-green-200 text-green-700'
-                    : 'bg-amber-50 border-amber-200 text-amber-700'
-                }`}>
-                  {ESTADO_LABELS[ot.estado] || ot.estado}
+        <div className="flex flex-col items-end gap-1 text-right shrink-0">
+          <span
+            className={`px-2.5 py-1 rounded-md text-[10px] font-bold border uppercase tracking-wider ${
+              ot.estado === 'COMPLETADA' || ot.estado === 'CERRADA'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-amber-50 border-amber-200 text-amber-800'
+            }`}
+          >
+            {ESTADO_LABELS[ot.estado] || ot.estado}
+          </span>
+          <span className="text-[10px] text-zinc-500 font-medium mt-1 tabular-nums">
+            Emisión: {new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+          </span>
+        </div>
+      </div>
+
+      {/* Executive Summary & General Info */}
+      <div className="print-avoid-break bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex flex-col gap-3">
+        <h2 className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider border-b border-zinc-200 pb-1.5">
+          Resumen del Servicio
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-5 gap-y-2.5 text-xs">
+          <div className="col-span-2 sm:col-span-3">
+            <span className="text-[10px] font-semibold text-zinc-500 uppercase block">Servicio / Alcance</span>
+            <span className="font-semibold text-zinc-900 text-sm">{ot.titulo}</span>
+            {ot.descripcion && (
+              <p className="text-xs text-zinc-600 mt-1 whitespace-pre-wrap">{ot.descripcion}</p>
+            )}
+          </div>
+          <div>
+            <span className="text-[10px] font-semibold text-zinc-500 uppercase block">Cliente</span>
+            <span className="font-semibold text-zinc-900">{ot.cliente?.nombre || '—'}</span>
+            {ot.cliente?.ruc && (
+              <span className="block text-[10px] font-mono text-zinc-500">RUC {ot.cliente.ruc}</span>
+            )}
+          </div>
+          <div>
+            <span className="text-[10px] font-semibold text-zinc-500 uppercase block">Técnico Responsable</span>
+            <span className="font-semibold text-zinc-900">{ot.tecnico_asignado?.nombre || 'No asignado'}</span>
+          </div>
+          <div>
+            <span className="text-[10px] font-semibold text-zinc-500 uppercase block">Prioridad</span>
+            <span className="font-semibold text-zinc-800">{PRIORIDAD_LABELS[ot.prioridad] || ot.prioridad}</span>
+          </div>
+          <div>
+            <span className="text-[10px] font-semibold text-zinc-500 uppercase block">Programación</span>
+            <span className="font-medium text-zinc-700 tabular-nums">{formatDate(ot.fecha_programada)}</span>
+          </div>
+          <div>
+            <span className="text-[10px] font-semibold text-zinc-500 uppercase block">Llegada / Inicio</span>
+            <span className="font-medium text-zinc-700 tabular-nums">
+              {formatDate(ot.fecha_llegada || ot.fecha_inicio_real)}
+            </span>
+          </div>
+          <div>
+            <span className="text-[10px] font-semibold text-zinc-500 uppercase block">Finalización</span>
+            <span className="font-medium text-zinc-700 tabular-nums">{formatDate(ot.fecha_cierre)}</span>
+          </div>
+          {(trasladoMin !== null || ejecucionMin !== null) && (
+            <div className="col-span-2 sm:col-span-3 pt-2 border-t border-zinc-200 flex flex-wrap gap-6 text-[11px] text-zinc-600">
+              {trasladoMin !== null && (
+                <span>
+                  Tiempo de traslado: <strong className="text-zinc-900 tabular-nums">{trasladoMin} min</strong>
                 </span>
-                <span className="text-[10px] text-zinc-450 font-semibold mt-1">Generado: {new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
-              </div>
+              )}
+              {ejecucionMin !== null && (
+                <span>
+                  Tiempo de ejecución en sitio: <strong className="text-zinc-900 tabular-nums">{ejecucionMin} min</strong>
+                </span>
+              )}
             </div>
+          )}
+        </div>
+      </div>
 
-            {/* General Info Section */}
-            <div className="avoid-break bg-zinc-50 border border-zinc-150 rounded-2xl p-5 flex flex-col gap-4">
-              <h2 className="text-xs font-black text-zinc-700 uppercase tracking-widest border-b border-zinc-200 pb-1.5">Información General</h2>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-xs">
-                <div>
-                  <span className="text-zinc-450 block font-bold">Cliente</span>
-                  <span className="font-bold text-zinc-800">{ot.cliente?.nombre || 'N/A'}</span>
-                </div>
-                <div>
-                  <span className="text-zinc-450 block font-bold">Ubicación / Dirección</span>
-                  <span className="font-semibold text-zinc-700">{ot.cliente?.direccion || 'Sede de cliente'}</span>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-zinc-450 block font-bold">Servicio / Equipo</span>
-                  <span className="font-bold text-zinc-800">{ot.titulo}</span>
-                </div>
-                <div>
-                  <span className="text-zinc-450 block font-bold">Técnico Encargado</span>
-                  <span className="font-bold text-zinc-800">{ot.tecnico_asignado?.nombre || 'No asignado'}</span>
-                </div>
-                <div>
-                  <span className="text-zinc-450 block font-bold">Prioridad</span>
-                  <span className="font-bold text-zinc-700 capitalize">{PRIORIDAD_LABELS[ot.prioridad] || ot.prioridad}</span>
-                </div>
-                <div>
-                  <span className="text-zinc-450 block font-bold">Fecha Programada</span>
-                  <span className="font-semibold text-zinc-700">{formatDate(ot.fecha_programada)}</span>
-                </div>
-                <div>
-                  <span className="text-zinc-450 block font-bold">Fecha de Finalización</span>
-                  <span className="font-semibold text-zinc-700">{formatDate(ot.fecha_cierre)}</span>
-                </div>
-              </div>
-            </div>
+      {/* 1. Safety Checklist */}
+      {includeSafety && seguridadRespuestas.length > 0 && (
+        <div className="print-avoid-break flex flex-col gap-2.5">
+          <h2 className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider border-b border-zinc-200 pb-1.5">
+            1. Protocolo de Seguridad en Campo
+          </h2>
+          <table className="w-full text-left text-xs border border-zinc-200 border-collapse">
+            <thead>
+              <tr className="bg-zinc-100 border-b border-zinc-200 text-zinc-600">
+                <th className="p-2.5 font-semibold">Verificación de Seguridad</th>
+                <th className="p-2.5 font-semibold text-center w-28">Resultado</th>
+                <th className="p-2.5 font-semibold w-52">Observación / Justificación</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-200">
+              {seguridadRespuestas.map((ans, idx) => {
+                const isSi = ans.cumple === true || ans.respuesta === 'si';
+                const isNo = ans.cumple === false || ans.respuesta === 'no';
+                const justif = ans.motivo_no_cumplimiento || ans.justificacion;
+                return (
+                  <tr key={idx}>
+                    <td className="p-2.5 font-medium text-zinc-800">
+                      {ans.seguridad_item?.pregunta || `Verificación #${ans.seguridad_item_id}`}
+                    </td>
+                    <td className="p-2.5 text-center">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          isSi
+                            ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                            : isNo
+                              ? 'bg-red-50 border border-red-200 text-red-700'
+                              : 'bg-zinc-100 border border-zinc-200 text-zinc-600'
+                        }`}
+                      >
+                        {isSi ? 'Cumple' : isNo ? 'No cumple' : 'N/A'}
+                      </span>
+                    </td>
+                    <td className="p-2.5 text-zinc-600">{justif || '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-            {/* Safety Checklist Section */}
-            {includeSafety && seguridadRespuestas.length > 0 && (
-              <div className="avoid-break flex flex-col gap-3">
-                <h2 className="text-xs font-black text-zinc-700 uppercase tracking-widest border-b border-zinc-200 pb-1.5">1. Control de Seguridad (EPP y Bloqueo)</h2>
-                <div className="flex flex-col gap-2 bg-zinc-50 border border-zinc-150 rounded-2xl p-3">
-                  {seguridadRespuestas.map((ans, idx) => {
-                    const isSi = ans.cumple === true || ans.respuesta === 'si';
-                    const isNo = ans.cumple === false || ans.respuesta === 'no';
-                    const justif = ans.motivo_no_cumplimiento || ans.justificacion;
-                    return (
-                      <div key={idx} className="flex flex-col gap-1.5 p-2 bg-white rounded-xl border border-zinc-100 text-xs">
-                        <div className="flex justify-between items-center font-bold">
-                          <span className="text-zinc-800">{ans.seguridad_item?.pregunta || `Pregunta de seguridad #${ans.seguridad_item_id}`}</span>
-                          <span className={`px-2 py-0.5 rounded uppercase text-[9px] ${
-                            isSi ? 'bg-green-50 border border-green-200 text-green-700' :
-                            isNo ? 'bg-red-50 border border-red-200 text-red-700' :
-                            'bg-zinc-100 border border-zinc-200 text-zinc-650'
-                          }`}>
-                            {isSi ? 'Cumple (SÍ)' : isNo ? 'No Cumple (NO)' : 'No Aplica (N/A)'}
-                          </span>
-                        </div>
-                        {justif && (
-                          <div className="text-[10px] text-zinc-550 border-t border-zinc-50 pt-1 font-semibold italic bg-amber-50/40 p-1.5 rounded">
-                            Justificación: {justif}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Technical Checklist Section */}
-            {includeTechnical && checklistRespuestas.length > 0 && (
-              <div className="avoid-break flex flex-col gap-3">
-                <h2 className="text-xs font-black text-zinc-700 uppercase tracking-widest border-b border-zinc-200 pb-1.5">2. Resultados de la Inspección Técnica</h2>
-                <div className="flex flex-col gap-2">
-                  <table className="w-full text-left text-xs border border-zinc-200 rounded-xl overflow-hidden border-collapse">
-                    <thead>
-                      <tr className="bg-zinc-100 border-b border-zinc-200 text-zinc-600">
-                        <th className="p-3 font-bold">Punto de Inspección</th>
-                        <th className="p-3 font-bold text-center">Estado</th>
-                        <th className="p-3 font-bold text-center">Evidencia</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-200">
-                      {checklistRespuestas.map((ans, idx) => (
-                        <tr key={idx} className="hover:bg-zinc-50/50">
-                          <td className="p-3 font-bold text-zinc-800">{ans.pregunta || ans.plantilla_item?.pregunta || `Item #${ans.plantilla_item_id}`}</td>
-                          <td className="p-3 text-center">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-black tracking-wide ${
-                              ans.valor_booleano ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-red-50 border border-red-200 text-red-700'
-                            }`}>
-                              {ans.valor_booleano ? 'OK / CORRECTO' : 'PENDIENTE / DEFECTUOSO'}
-                            </span>
-                          </td>
-                          <td className="p-3 text-center">
-                            <div className="flex gap-2 justify-center">
-                              {ans.foto_antes && (
-                                <figure className="flex flex-col items-center gap-0.5">
-  <img src={getFileUrl(ans.foto_antes)} alt="Antes" className="h-20 w-20 object-cover rounded border border-zinc-200" />
-  <figcaption className="text-[9px] text-zinc-500 font-bold">Antes</figcaption>
-</figure>
-                              )}
-                              {ans.foto_despues && (
-                                <figure className="flex flex-col items-center gap-0.5">
-  <img src={getFileUrl(ans.foto_despues)} alt="Después" className="h-20 w-20 object-cover rounded border border-zinc-200" />
-  <figcaption className="text-[9px] text-zinc-500 font-bold">Después</figcaption>
-</figure>
-                              )}
-                              {!ans.foto_antes && !ans.foto_despues && <span className="text-zinc-400 text-[10px]">Sin fotos</span>}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* Spares Section */}
-            {includeSpares && repuestosUsados.length > 0 && (
-              <div className="avoid-break flex flex-col gap-3">
-                <h2 className="text-xs font-black text-zinc-700 uppercase tracking-widest border-b border-zinc-200 pb-1.5">3. Consumo de Materiales y Repuestos</h2>
-                <table className="w-full text-left text-xs border border-zinc-200 rounded-xl overflow-hidden border-collapse">
-                  <thead>
-                    <tr className="bg-zinc-100 border-b border-zinc-200 text-zinc-600">
-                      <th className="p-3 font-bold">Repuesto</th>
-                      <th className="p-3 font-bold">Código</th>
-                      <th className="p-3 font-bold text-center">Cantidad</th>
-                      <th className="p-3 font-bold text-center">Evidencia Fotos</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-200">
-                    {repuestosUsados.map((rep, idx) => (
-                      <tr key={idx} className="hover:bg-zinc-50/50">
-                        <td className="p-3 font-bold text-zinc-800">{rep.material?.nombre}</td>
-                        <td className="p-3 text-zinc-550 font-mono">{rep.material?.codigo}</td>
-                        <td className="p-3 text-center font-bold text-zinc-800">
-                          {parseFloat(String(rep.cantidad))} {rep.material?.unidad_medida}
-                        </td>
-                        <td className="p-3 text-center">
-                          <div className="flex gap-2 justify-center">
-                            {rep.foto_antes && (
-                              <figure className="flex flex-col items-center gap-0.5">
-  <img src={getFileUrl(rep.foto_antes)} alt="Antes" className="h-20 w-20 object-cover rounded border border-zinc-200" />
-  <figcaption className="text-[9px] text-zinc-500 font-bold">Antes</figcaption>
-</figure>
-                            )}
-                            {rep.foto_despues && (
-                              <figure className="flex flex-col items-center gap-0.5">
-  <img src={getFileUrl(rep.foto_despues)} alt="Después" className="h-20 w-20 object-cover rounded border border-zinc-200" />
-  <figcaption className="text-[9px] text-zinc-500 font-bold">Después</figcaption>
-</figure>
-                            )}
-                            {!rep.foto_antes && !rep.foto_despues && <span className="text-zinc-400 text-[10px]">Sin fotos</span>}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {/* Notes Section */}
-            {includeNotes && notas.length > 0 && (
-              <div className="avoid-break flex flex-col gap-3">
-                <h2 className="text-xs font-black text-zinc-700 uppercase tracking-widest border-b border-zinc-200 pb-1.5">4. Historial de Observaciones y Avances (Bitácora)</h2>
-                <div className="flex flex-col gap-3 bg-zinc-50 border border-zinc-150 rounded-2xl p-4">
-                  {notas.map((n) => (
-                    <div key={n.id} className="bg-white border border-zinc-100 rounded-xl p-3 flex flex-col gap-1 text-xs">
-                      <div className="flex justify-between items-center text-[10px] text-zinc-400 font-bold uppercase">
-                        <span>{n.usuario?.nombre || 'Técnico'} ({n.usuario?.rol})</span>
-                        <span>{formatDate(n.created_at)}</span>
-                      </div>
-                      <p className="text-zinc-800 font-semibold leading-relaxed whitespace-pre-wrap">{n.contenido}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Events Audit Log */}
-            {includeEvents && eventos.length > 0 && (
-              <div className="avoid-break flex flex-col gap-3">
-                <h2 className="text-xs font-black text-zinc-700 uppercase tracking-widest border-b border-zinc-200 pb-1.5">5. Historial de Eventos e Hitos (Auditoría)</h2>
-                <div className="flex flex-col gap-2">
-                  {eventos.map((ev) => (
-                    <div key={ev.id} className="flex justify-between items-center text-xs p-2.5 border-b border-zinc-100 hover:bg-zinc-50/55">
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-black text-zinc-800">{ev.estado_nuevo}</span>
-                          {ev.estado_anterior && (
-                            <span className="text-[10px] text-zinc-400">
-                              (Anterior: {ev.estado_anterior})
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-zinc-450 font-bold">{ev.comentario}</span>
-                      </div>
-                      <span className="text-[10px] text-zinc-400 font-mono text-right">{formatDate(ev.created_at)}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Conformity and Signature Section */}
-            {includeSignatures && ot.firma_cliente && (
-              <div className="avoid-break flex flex-col gap-4 border-t-2 border-zinc-900 pt-5 mt-auto">
-                <h2 className="text-xs font-black text-zinc-700 uppercase tracking-widest pb-1 border-b border-zinc-200">6. Firma de Conformidad y Cierre</h2>
-                
-                <div className="grid grid-cols-2 gap-6 text-xs text-zinc-700">
-                  <div className="bg-zinc-50 border border-zinc-150 rounded-xl p-3.5 flex flex-col gap-2.5">
-                    <span className="text-[10px] font-black text-zinc-455 uppercase tracking-wider block mb-1">Datos del Receptor</span>
-                    {ot.firma_nombre_cliente && (
-                      <p><strong>Nombre y Apellidos:</strong> {ot.firma_nombre_cliente}</p>
+      {/* 2. Technical Checklist (including valor_texto observations + photos) */}
+      {includeTechnical && checklistRespuestas.length > 0 && (
+        <div className="flex flex-col gap-2.5">
+          <h2 className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider border-b border-zinc-200 pb-1.5">
+            2. Inspección Técnica y Evidencias
+          </h2>
+          <table className="w-full text-left text-xs border border-zinc-200 border-collapse">
+            <thead>
+              <tr className="bg-zinc-100 border-b border-zinc-200 text-zinc-600">
+                <th className="p-2.5 font-semibold">Punto de Inspección y Detalle</th>
+                <th className="p-2.5 font-semibold text-center w-28">Estado</th>
+                <th className="p-2.5 font-semibold text-center w-44">Evidencia Fotográfica</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-200">
+              {checklistRespuestas.map((ans, idx) => (
+                <tr key={idx} className="print-avoid-break">
+                  <td className="p-2.5">
+                    <p className="font-semibold text-zinc-800">
+                      {ans.pregunta || ans.plantilla_item?.pregunta || `Ítem #${ans.plantilla_item_id}`}
+                    </p>
+                    {ans.valor_texto && (
+                      <p className="text-[11px] text-zinc-600 mt-1 whitespace-pre-wrap">
+                        Nota: {ans.valor_texto}
+                      </p>
                     )}
-                    {ot.firma_documento_cliente && (
-                      <p><strong>Identificación (Documento):</strong> {ot.firma_documento_cliente}</p>
+                    {ans.valor_numerico !== null && ans.valor_numerico !== undefined && (
+                      <p className="text-[11px] text-zinc-600 mt-0.5 font-mono">
+                        Medición: {ans.valor_numerico}
+                      </p>
                     )}
-                    <p><strong>Fecha de Cierre:</strong> {formatDate(ot.fecha_cierre)}</p>
-                  </div>
-
-                  <div className="flex gap-4 items-center justify-between">
-                    <div className="flex flex-col items-center">
-                      <span className="text-[10px] font-black text-zinc-455 uppercase tracking-wider block mb-2">Firma Digital del Cliente</span>
-                      <div className="border border-zinc-200 rounded-xl bg-white p-2 shadow-sm max-w-[150px]">
-                        <img src={getFileUrl(ot.firma_cliente)} alt="Firma del Cliente" className="max-h-16 object-contain" />
-                      </div>
+                  </td>
+                  <td className="p-2.5 text-center align-top">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        ans.valor_booleano
+                          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                          : 'bg-amber-50 border border-amber-200 text-amber-800'
+                      }`}
+                    >
+                      {ans.valor_booleano ? 'Conforme' : 'Observado'}
+                    </span>
+                  </td>
+                  <td className="p-2.5 text-center align-top">
+                    <div className="flex gap-2 justify-center flex-wrap">
+                      {ans.foto_antes && (
+                        <figure className="flex flex-col items-center gap-0.5">
+                          <img
+                            src={getFileUrl(ans.foto_antes)}
+                            alt="Evidencia antes"
+                            className="h-16 w-16 object-cover rounded border border-zinc-200"
+                          />
+                          <figcaption className="text-[9px] text-zinc-500 font-semibold">Antes</figcaption>
+                        </figure>
+                      )}
+                      {ans.foto_despues && (
+                        <figure className="flex flex-col items-center gap-0.5">
+                          <img
+                            src={getFileUrl(ans.foto_despues)}
+                            alt="Evidencia después"
+                            className="h-16 w-16 object-cover rounded border border-zinc-200"
+                          />
+                          <figcaption className="text-[9px] text-zinc-500 font-semibold">Después</figcaption>
+                        </figure>
+                      )}
+                      {!ans.foto_antes && !ans.foto_despues && (
+                        <span className="text-zinc-400 text-[10px]">Sin fotos</span>
+                      )}
                     </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
-                    {ot.firma_foto_evidencia && (
-                      <div className="flex flex-col items-center">
-                        <span className="text-[10px] font-black text-zinc-455 uppercase tracking-wider block mb-2">Evidencia Fotográfica Final</span>
-                        <div className="border border-zinc-200 rounded-xl bg-white p-2 shadow-sm max-w-[150px]">
-                          <img src={getFileUrl(ot.firma_foto_evidencia)} alt="Evidencia Final" className="max-h-16 object-contain" />
-                        </div>
-                      </div>
-                    )}
-                  </div>
+      {/* 3. Spares and Materials */}
+      {includeSpares && repuestosUsados.length > 0 && (
+        <div className="print-avoid-break flex flex-col gap-2.5">
+          <h2 className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider border-b border-zinc-200 pb-1.5">
+            3. Materiales y Repuestos Utilizados
+          </h2>
+          <table className="w-full text-left text-xs border border-zinc-200 border-collapse">
+            <thead>
+              <tr className="bg-zinc-100 border-b border-zinc-200 text-zinc-600">
+                <th className="p-2.5 font-semibold">Descripción</th>
+                <th className="p-2.5 font-semibold w-28">Código</th>
+                <th className="p-2.5 font-semibold text-right w-28">Cantidad</th>
+                <th className="p-2.5 font-semibold text-center w-40">Evidencia</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-200">
+              {repuestosUsados.map((rep, idx) => (
+                <tr key={idx}>
+                  <td className="p-2.5 font-semibold text-zinc-800">{rep.material?.nombre || `Material #${rep.material_id}`}</td>
+                  <td className="p-2.5 text-zinc-600 font-mono">{rep.material?.codigo || '—'}</td>
+                  <td className="p-2.5 text-right font-semibold text-zinc-900 tabular-nums">
+                    {parseFloat(String(rep.cantidad))} {rep.material?.unidad_medida || ''}
+                  </td>
+                  <td className="p-2.5 text-center">
+                    <div className="flex gap-2 justify-center">
+                      {rep.foto_antes && (
+                        <img src={getFileUrl(rep.foto_antes)} alt="Repuesto antes" className="h-14 w-14 object-cover rounded border border-zinc-200" />
+                      )}
+                      {rep.foto_despues && (
+                        <img src={getFileUrl(rep.foto_despues)} alt="Repuesto después" className="h-14 w-14 object-cover rounded border border-zinc-200" />
+                      )}
+                      {!rep.foto_antes && !rep.foto_despues && (
+                        <span className="text-zinc-400 text-[10px]">—</span>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* 4. Notes */}
+      {includeNotes && notas.length > 0 && (
+        <div className="print-avoid-break flex flex-col gap-2.5">
+          <h2 className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider border-b border-zinc-200 pb-1.5">
+            4. Bitácora y Observaciones de Campo
+          </h2>
+          <div className="flex flex-col gap-2 bg-zinc-50 border border-zinc-200 rounded-xl p-3">
+            {notas.map((n) => (
+              <div key={n.id} className="bg-white border border-zinc-200/80 rounded-lg p-2.5 text-xs">
+                <div className="flex justify-between items-center text-[10px] text-zinc-500 font-semibold mb-1">
+                  <span>{n.usuario?.nombre || 'Técnico'}</span>
+                  <span className="tabular-nums">{formatDate(n.created_at)}</span>
                 </div>
+                <p className="text-zinc-800 whitespace-pre-wrap leading-relaxed">{n.contenido}</p>
               </div>
-            )}
-
-            {/* Bottom Footer watermark */}
-            <div className="flex justify-between items-center text-[9px] text-zinc-400 font-bold border-t border-zinc-100 pt-3.5 mt-auto avoid-break">
-              <span>OrderTrack Sistema de Gestión de Servicios de Terreno</span>
-              <span>Página 1 de 1</span>
-            </div>
-
+            ))}
           </div>
         </div>
+      )}
 
+      {/* 5. Audit Events */}
+      {includeEvents && eventos.length > 0 && (
+        <div className="print-avoid-break flex flex-col gap-2.5">
+          <h2 className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider border-b border-zinc-200 pb-1.5">
+            5. Trazabilidad de Estados (Auditoría)
+          </h2>
+          <div className="border border-zinc-200 rounded-xl divide-y divide-zinc-100">
+            {eventos.map((ev) => (
+              <div key={ev.id} className="flex justify-between items-start gap-3 text-xs p-2.5">
+                <div className="min-w-0">
+                  <span className="font-semibold text-zinc-900">
+                    {ESTADO_LABELS[ev.estado_nuevo] || ev.estado_nuevo}
+                  </span>
+                  {ev.estado_anterior && (
+                    <span className="text-[10px] text-zinc-500 ml-1.5">
+                      (desde {ESTADO_LABELS[ev.estado_anterior] || ev.estado_anterior})
+                    </span>
+                  )}
+                  {ev.comentario && (
+                    <p className="text-[11px] text-zinc-600 mt-0.5">{ev.comentario}</p>
+                  )}
+                </div>
+                <span className="text-[10px] text-zinc-500 font-mono tabular-nums shrink-0">
+                  {formatDate(ev.created_at)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 6. Conformity & Signature */}
+      {includeSignatures && (ot.firma_cliente || ratingValue) && (
+        <div className="print-avoid-break flex flex-col gap-3 border-t-2 border-zinc-900 pt-4">
+          <h2 className="text-[11px] font-bold text-zinc-700 uppercase tracking-wider">
+            Acta de Conformidad y Cierre
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5 flex flex-col gap-1.5">
+              <span className="text-[10px] font-bold text-zinc-500 uppercase">Receptor del Servicio</span>
+              <p><strong>Nombre:</strong> {ot.firma_nombre_cliente || '—'}</p>
+              <p><strong>Documento:</strong> {ot.firma_documento_cliente || '—'}</p>
+              <p><strong>Fecha de cierre:</strong> {formatDate(ot.fecha_cierre)}</p>
+              {ratingValue && (
+                <p className="pt-1 border-t border-zinc-200 mt-1">
+                  <strong>Satisfacción cliente:</strong> {ratingValue} / 5
+                  {ratingComment ? ` — "${ratingComment}"` : ''}
+                </p>
+              )}
+            </div>
+
+            <div className="flex gap-4 items-center justify-around bg-white border border-zinc-200 rounded-xl p-3">
+              {ot.firma_cliente && (
+                <div className="flex flex-col items-center gap-1.5">
+                  <span className="text-[10px] font-semibold text-zinc-500 uppercase">Firma del Cliente</span>
+                  <img
+                    src={getFileUrl(ot.firma_cliente)}
+                    alt="Firma del cliente"
+                    className="max-h-16 max-w-[160px] object-contain"
+                  />
+                </div>
+              )}
+              {ot.firma_foto_evidencia && (
+                <div className="flex flex-col items-center gap-1.5">
+                  <span className="text-[10px] font-semibold text-zinc-500 uppercase">Evidencia Final</span>
+                  <img
+                    src={getFileUrl(ot.firma_foto_evidencia)}
+                    alt="Evidencia final"
+                    className="max-h-16 max-w-[140px] object-cover rounded border border-zinc-200"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Footer */}
+      <div className="flex justify-between items-center text-[10px] text-zinc-400 border-t border-zinc-200 pt-3 mt-2 print-avoid-break">
+        <span>{empresaNombre || 'OrderTrack'} · Documento generado electrónicamente</span>
+        <span className="font-mono">{ot.codigo_interno}</span>
       </div>
     </div>
+  );
+
+  return (
+    <>
+      {/* Dedicated Print Portal directly under <body> so @media print NEVER renders blank */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div id="ot-print-portal" className="hidden print:block">
+            {renderReportSheet()}
+          </div>,
+          document.body
+        )}
+
+      {/* Interactive Modal Preview */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Vista previa del Informe Técnico PDF"
+        className="fixed inset-0 z-50 bg-zinc-950/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:hidden"
+      >
+        <div className="bg-white rounded-2xl w-full max-w-6xl h-[92vh] flex flex-col md:flex-row overflow-hidden shadow-2xl border border-zinc-200">
+          {/* Config Sidebar */}
+          <div className="w-full md:w-72 bg-zinc-50 border-b md:border-b-0 md:border-r border-zinc-200 p-5 flex flex-col gap-5 shrink-0 overflow-y-auto max-h-[38vh] md:max-h-none">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-zinc-900">Informe Técnico</h2>
+                <p className="text-xs text-zinc-500 mt-0.5">Personalizar y exportar en A4 / PDF</p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Cerrar vista previa"
+                className="text-zinc-400 hover:text-zinc-700 p-1 rounded-lg hover:bg-zinc-200/60 cursor-pointer"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Logo Upload */}
+            <div className="flex flex-col gap-2">
+              <span className="text-[11px] font-semibold text-zinc-600 uppercase tracking-wider">
+                Logotipo en membrete
+              </span>
+              {logoUrl ? (
+                <div className="border border-zinc-200 rounded-lg p-2.5 flex items-center justify-between bg-white">
+                  <img src={logoUrl} alt="Vista previa de logotipo" className="max-h-9 object-contain" />
+                  <button
+                    type="button"
+                    onClick={() => setLogoUrl(null)}
+                    className="text-red-600 text-xs font-semibold hover:underline cursor-pointer"
+                  >
+                    Quitar
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full py-3 border border-dashed border-zinc-300 hover:border-teal-500 rounded-lg bg-white text-xs font-medium text-zinc-600 flex flex-col gap-0.5 items-center justify-center transition-colors cursor-pointer"
+                >
+                  <span>Cargar logotipo propio</span>
+                  <span className="text-[10px] text-zinc-400">PNG o JPG (máx. 2MB)</span>
+                </button>
+              )}
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleLogoUpload}
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+              />
+              {logoUrl && (
+                <div className="flex flex-col gap-1">
+                  <div className="flex justify-between text-[11px] text-zinc-600">
+                    <span>Altura</span>
+                    <span className="tabular-nums">{logoSize}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="36"
+                    max="100"
+                    value={logoSize}
+                    onChange={(e) => setLogoSize(Number(e.target.value))}
+                    className="w-full accent-teal-600 h-1.5 bg-zinc-200 rounded-lg cursor-pointer"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Sections */}
+            <div className="flex flex-col gap-2.5 pt-3 border-t border-zinc-200">
+              <span className="text-[11px] font-semibold text-zinc-600 uppercase tracking-wider">
+                Secciones incluidas
+              </span>
+              {[
+                { label: 'Protocolo de seguridad', checked: includeSafety, set: setIncludeSafety },
+                { label: 'Inspección técnica y fotos', checked: includeTechnical, set: setIncludeTechnical },
+                { label: 'Repuestos y materiales', checked: includeSpares, set: setIncludeSpares },
+                { label: 'Bitácora de notas', checked: includeNotes, set: setIncludeNotes },
+                { label: 'Acta de conformidad y firma', checked: includeSignatures, set: setIncludeSignatures },
+                { label: 'Auditoría de eventos', checked: includeEvents, set: setIncludeEvents },
+              ].map((opt) => (
+                <label key={opt.label} className="flex items-center gap-2.5 text-xs text-zinc-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={opt.checked}
+                    onChange={(e) => opt.set(e.target.checked)}
+                    className="w-4 h-4 rounded accent-teal-600"
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="mt-auto flex flex-col gap-2 pt-3 border-t border-zinc-200">
+              <Button onClick={triggerPrint} className="w-full">
+                Imprimir / Guardar PDF
+              </Button>
+              <Button variant="secondary" onClick={onClose} className="w-full">
+                Volver al detalle
+              </Button>
+            </div>
+          </div>
+
+          {/* A4 Preview Canvas */}
+          <div className="flex-1 bg-zinc-200/70 p-4 sm:p-8 overflow-auto flex justify-center">
+            <div className="w-full max-w-[794px] bg-white border border-zinc-300/80 shadow-md p-6 sm:p-10 h-fit rounded-sm">
+              {renderReportSheet()}
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
   );
 };

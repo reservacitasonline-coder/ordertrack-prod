@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '../ui/Modal';
 import { Select } from '../ui/Select';
 import { Button } from '../ui/Button';
+import { useToast } from '../ui/ToastProvider';
 import { apiFetch } from '@/lib/api';
 
 interface AsignarModalProps {
@@ -21,6 +22,7 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
   empresaId,
   onSuccess,
 }) => {
+  const toast = useToast();
   const [tecnicos, setTecnicos] = useState<{ id: number; nombre: string; email: string }[]>([]);
   const [tecnicoId, setTecnicoId] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
@@ -28,24 +30,31 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    async function fetchTecnicos() {
-      setIsLoading(true);
+    let active = true;
+    Promise.resolve().then(async () => {
+      if (!active) return;
+      setTecnicoId('');
       setError(null);
+      setIsLoading(true);
       try {
-        const res = await apiFetch<{ id: number; nombre: string; email: string }[]>(`/usuarios/tecnicos?empresa_id=${empresaId}`);
-        setTecnicos(res || []);
+        const res = await apiFetch<{ id: number; nombre: string; email: string }[]>(
+          `/usuarios/tecnicos?empresa_id=${empresaId}`
+        );
+        if (active) setTecnicos(res || []);
       } catch {
-        setError('No se pudieron cargar los técnicos de la base de datos.');
+        if (active) setError('No se pudieron cargar los técnicos disponibles.');
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
-    }
-    fetchTecnicos();
+    });
+    return () => {
+      active = false;
+    };
   }, [isOpen, empresaId]);
 
   const handleAsignar = async () => {
     if (!tecnicoId) {
-      setError('Debe seleccionar un técnico');
+      setError('Debe seleccionar un técnico.');
       return;
     }
 
@@ -59,10 +68,11 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
           tecnico_asignado_id: Number(tecnicoId),
         }),
       });
+      toast.success('Técnico asignado correctamente.');
       onSuccess();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al asignar el técnico');
+      setError(err instanceof Error ? err.message : 'Error al asignar el técnico.');
     } finally {
       setIsLoading(false);
     }
@@ -83,30 +93,30 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
           <Button variant="secondary" onClick={onClose} disabled={isLoading}>
             Cancelar
           </Button>
-          <Button onClick={handleAsignar} isLoading={isLoading}>
-            Confirmar Asignación
+          <Button onClick={handleAsignar} isLoading={isLoading} disabled={tecnicos.length === 0}>
+            Confirmar asignación
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <p className="text-xs text-zinc-500 leading-relaxed">
-          Seleccione un técnico calificado de su cuadrilla para asignarle esta Orden de Trabajo.
+          Seleccione un técnico activo de su cuadrilla para asignarle esta Orden de Trabajo.
         </p>
 
         {error && (
-          <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-medium">
+          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-medium">
             {error}
           </div>
         )}
 
-        {tecnicos.length === 0 ? (
+        {tecnicos.length === 0 && !isLoading ? (
           <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 font-medium leading-relaxed">
-            No hay técnicos registrados para esta empresa. Por favor, agregue técnicos en el panel administrativo del backend.
+            No hay técnicos activos registrados para esta empresa. Cree cuentas con rol Técnico desde la sección Gestionar Usuarios.
           </div>
         ) : (
           <Select
-            label="Técnico Disponible"
+            label="Técnico disponible"
             placeholder="Seleccione un técnico..."
             options={selectOptions}
             value={tecnicoId}

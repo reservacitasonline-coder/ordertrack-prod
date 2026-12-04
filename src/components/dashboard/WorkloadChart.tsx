@@ -38,11 +38,11 @@ export const WorkloadChart: React.FC<WorkloadChartProps> = ({ entries }) => {
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-zinc-900">{entry.nombre}</span>
                   {activeCount > 0 ? (
-                    <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-medium bg-zinc-100 text-zinc-700">
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-zinc-100 text-zinc-700">
                       {activeCount} en curso
                     </span>
                   ) : (
-                    <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-100">
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-100">
                       Disponible
                     </span>
                   )}

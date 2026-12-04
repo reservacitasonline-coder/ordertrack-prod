@@ -312,8 +312,7 @@ export const EditarOtModal: React.FC<EditarOtModalProps> = ({
         {plantillasSeguridad.length > 0 && (
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block font-semibold text-zinc-700 text-xs flex items-center gap-1.5">
-                <span>🛡️</span>
+              <label className="font-semibold text-zinc-700 text-xs flex items-center gap-1.5">
                 <span>Protocolos de Seguridad Requeridos</span>
               </label>
               <span className="text-[10px] text-zinc-400">Validaciones en campo</span>
@@ -345,7 +344,7 @@ export const EditarOtModal: React.FC<EditarOtModalProps> = ({
                     <div className="flex flex-col min-w-0">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-bold leading-tight">{ps.titulo}</span>
-                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 uppercase shrink-0">
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 uppercase shrink-0">
                           {ps.categoria}
                         </span>
                       </div>

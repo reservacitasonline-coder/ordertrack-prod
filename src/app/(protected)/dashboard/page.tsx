@@ -6,8 +6,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '../layout';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
+import { KpiRowSkeleton, TableSkeleton } from '@/components/ui/Skeleton';
 import { apiFetch } from '@/lib/api';
 import { ESTADO_COLORS, ESTADO_LABELS, PRIORIDAD_COLORS, PRIORIDAD_LABELS, FASES_MECE } from '@/lib/constants';
 import { DashboardConteos, OrdenTrabajo, Empresa, WorkloadEntry } from '@/types';
@@ -34,7 +34,6 @@ export default function DashboardPage() {
 
   // Tenant states
   const [conteos, setConteos] = useState<DashboardConteos | null>(null);
-  const [safetyAlerts, setSafetyAlerts] = useState<{ id: number; codigo_interno: string; tecnico: string; item: string; justificacion: string }[]>([]);
   const [repuestosAlerts, setRepuestosAlerts] = useState<OrdenTrabajo[]>([]);
   const [allOrdenes, setAllOrdenes] = useState<OrdenTrabajo[]>([]);
 
@@ -69,7 +68,6 @@ export default function DashboardPage() {
 
         const waitingRepuestos = (allOTs || []).filter((o) => o.estado === 'ESPERANDO_REPUESTO');
         setRepuestosAlerts(waitingRepuestos);
-        setSafetyAlerts([]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al sincronizar datos del panel');
@@ -193,11 +191,9 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex-1 flex flex-col justify-center items-center py-24">
-        <Spinner size="lg" />
-        <span className="text-xs text-zinc-500 font-medium tracking-wide mt-3">
-          Sincronizando telemetría operativa...
-        </span>
+      <div className="flex flex-col gap-6">
+        <KpiRowSkeleton count={4} />
+        <TableSkeleton rows={6} cols={6} />
       </div>
     );
   }
@@ -530,12 +526,12 @@ export default function DashboardPage() {
               <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 Facturación / Valor Ejecutado
               </span>
-              <span className="text-[10px] font-mono text-zinc-400">USD</span>
+              <span className="text-[10px] font-mono text-zinc-400">PEN</span>
             </div>
             <div>
               <div className="flex items-baseline gap-1.5">
                 <span className="text-3xl font-bold text-zinc-950 tabular-nums">
-                  ${ingresosPeriodo.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  S/. {ingresosPeriodo.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
               <p className="text-[11px] text-zinc-500 mt-1">
@@ -545,7 +541,7 @@ export default function DashboardPage() {
             <div className="flex justify-between items-center text-[10px] text-zinc-500 border-t border-zinc-100 pt-2 font-medium">
               <span>Ticket Promedio:</span>
               <span className="font-semibold text-zinc-900 tabular-nums">
-                ${ticketPromedio.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                S/. {ticketPromedio.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
             </div>
           </Card>
@@ -578,33 +574,79 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        {/* KPI 4: Confiabilidad y Seguridad */}
+        {/* KPI 4: Cumplimiento SLA Real (Contrato -> Empresa -> Prioridad) */}
         <Card className="p-4 flex flex-col justify-between gap-3 border border-zinc-200/90 shadow-2xs">
           <div className="flex justify-between items-start">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-              Gobernanza y Checklist
+              Cumplimiento SLA Real
             </span>
-            <span className="text-[10px] font-mono text-zinc-400">% Conforme</span>
+            <span className="text-[10px] font-mono text-zinc-400">Contrato / Prio</span>
           </div>
           <div>
             <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-bold text-zinc-950 tabular-nums">
-                {conteos?.metricas?.porcentaje_ots_con_checklist || 0}%
+              <span
+                className={`text-3xl font-bold tabular-nums ${
+                  conteos?.metricas?.sla?.porcentaje_cumplimiento === null ||
+                  conteos?.metricas?.sla?.porcentaje_cumplimiento === undefined
+                    ? 'text-zinc-900'
+                    : conteos.metricas.sla.porcentaje_cumplimiento >= 90
+                      ? 'text-emerald-700'
+                      : conteos.metricas.sla.porcentaje_cumplimiento >= 75
+                        ? 'text-amber-700'
+                        : 'text-red-700'
+                }`}
+              >
+                {conteos?.metricas?.sla?.porcentaje_cumplimiento !== null &&
+                conteos?.metricas?.sla?.porcentaje_cumplimiento !== undefined
+                  ? `${conteos.metricas.sla.porcentaje_cumplimiento}%`
+                  : '—'}
               </span>
-              <span className="text-xs text-zinc-500 font-medium">adherencia</span>
+              <span className="text-xs text-zinc-500 font-medium">
+                {conteos?.metricas?.sla?.evaluadas_cerradas
+                  ? `${conteos.metricas.sla.cumplidas}/${conteos.metricas.sla.evaluadas_cerradas} en plazo`
+                  : 'sin cerradas evaluadas'}
+              </span>
             </div>
             <p className="text-[11px] text-zinc-500 mt-1">
-              Órdenes cerradas con validación de seguridad y firma digital registrada.
+              Descuenta tiempos en pausa y espera de repuesto. Checklist: {conteos?.metricas?.porcentaje_ots_con_checklist || 0}%.
             </p>
           </div>
           <div className="flex justify-between items-center text-[10px] text-zinc-500 border-t border-zinc-100 pt-2 font-medium">
-            <span>Excepciones de Repuestos:</span>
-            <span className={`font-semibold tabular-nums ${repuestosAlerts.length > 0 ? 'text-amber-700' : 'text-zinc-700'}`}>
-              {repuestosAlerts.length} pendientes
+            <span className={conteos?.metricas?.sla?.vencidas_activas ? 'text-red-700 font-semibold' : ''}>
+              {conteos?.metricas?.sla?.vencidas_activas || 0} vencidas activas
+            </span>
+            <span>·</span>
+            <span className={conteos?.metricas?.sla?.en_riesgo ? 'text-amber-700 font-semibold' : ''}>
+              {conteos?.metricas?.sla?.en_riesgo || 0} en riesgo
             </span>
           </div>
         </Card>
       </div>
+
+      {/* Alerta operativa de SLA vencido */}
+      {Boolean(conteos?.metricas?.sla?.vencidas_activas) && (
+        <Card className="p-4 border border-red-200/90 bg-red-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-start gap-2.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-red-600 mt-1 shrink-0" />
+            <div>
+              <h2 className="text-xs font-bold text-red-950">
+                Atención: {conteos?.metricas?.sla?.vencidas_activas} orden(es) activa(s) con SLA vencido
+              </h2>
+              <p className="text-xs text-red-800 mt-0.5">
+                {conteos?.metricas?.sla?.en_riesgo
+                  ? `Además hay ${conteos.metricas.sla.en_riesgo} orden(es) por encima del 75% de su tiempo objetivo.`
+                  : 'Revise la agenda de despacho para priorizar su atención inmediata.'}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/ordenes"
+            className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg transition-colors self-start sm:self-center shrink-0"
+          >
+            Revisar en Órdenes
+          </Link>
+        </Card>
+      )}
 
       {/* 3. Management by Exception: Alertas Operativas Críticas */}
       {repuestosAlerts.length > 0 && (
@@ -801,12 +843,16 @@ export default function DashboardPage() {
                           {ot.titulo}
                         </td>
                         <td className="py-3 px-5 text-zinc-600">
-                          <Link
-                            href={`/clientes/${ot.cliente?.id || ''}`}
-                            className="hover:underline hover:text-zinc-950"
-                          >
-                            {ot.cliente?.nombre || 'Cliente General'}
-                          </Link>
+                          {ot.cliente?.id ? (
+                            <Link
+                              href={`/clientes/${ot.cliente.id}`}
+                              className="hover:underline hover:text-zinc-950"
+                            >
+                              {ot.cliente.nombre}
+                            </Link>
+                          ) : (
+                            <span>{ot.cliente?.nombre || 'Cliente General'}</span>
+                          )}
                         </td>
                         <td className="py-3 px-5">
                           <Badge bg={prioColor.bg} text={prioColor.text} border={prioColor.border} className="capitalize text-[10px]">
@@ -820,7 +866,7 @@ export default function DashboardPage() {
                         </td>
                         {canViewFinancials && (
                           <td className="py-3 px-5 text-right font-mono font-semibold text-zinc-900 tabular-nums">
-                            ${(Number(ot.monto) || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            S/. {(Number(ot.monto) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </td>
                         )}
                         <td className="py-3 px-5 text-zinc-500 text-[11px]">

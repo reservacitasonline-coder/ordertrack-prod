@@ -2,12 +2,15 @@
 
 import React, { useEffect, useState, use, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '../../layout';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
+import { useToast } from '@/components/ui/ToastProvider';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { AsignarModal } from '@/components/ordenes/AsignarModal';
 import { TransicionModal } from '@/components/ordenes/TransicionModal';
 import { InformePdfModal } from '@/components/ordenes/InformePdfModal';
@@ -15,8 +18,8 @@ import { EditarOtModal } from '@/components/ordenes/EditarOtModal';
 import { RepuestosPendientesPanel } from '@/components/ordenes/RepuestosPendientesPanel';
 import { apiFetch } from '@/lib/api';
 import { urlDeArchivo } from '@/lib/files';
-import { ESTADO_COLORS, ESTADO_LABELS, PRIORIDAD_COLORS, PRIORIDAD_LABELS } from '@/lib/constants';
-import { OrdenTrabajo, OTEvento, OTNota, OTAdjunto, PlantillaTrabajo } from '@/types';
+import { ESTADO_COLORS, ESTADO_LABELS, ESTADOS_NO_ASIGNABLES, PRIORIDAD_COLORS, PRIORIDAD_LABELS } from '@/lib/constants';
+import { OrdenTrabajo, OTEvento, OTNota, OTAdjunto, PlantillaTrabajo, Empresa } from '@/types';
 
 interface ChecklistRespuestaView {
   id?: number;
@@ -66,6 +69,9 @@ interface EncuestaView {
 
 export default function OrdenDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { user } = useAuth();
+  const router = useRouter();
+  const toast = useToast();
+  const confirm = useConfirm();
   
   // Unwrap params using React.use()
   const unwrappedParams = use(params);
@@ -106,11 +112,13 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
   const [uploadLoading, setUploadLoading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Modals
+  // Modals & Enterprise info
   const [isAsignarOpen, setIsAsignarOpen] = useState(false);
   const [isTransicionOpen, setIsTransicionOpen] = useState(false);
   const [isInformeOpen, setIsInformeOpen] = useState(false);
   const [isEditarOpen, setIsEditarOpen] = useState(false);
+  const [reabriendo, setReabriendo] = useState(false);
+  const [empresaInfo, setEmpresaInfo] = useState<{ nombre: string; ruc: string } | null>(null);
 
   const fetchAllOTDetails = useCallback(async () => {
     // Avoid synchronous cascading render trigger in useEffect
@@ -142,6 +150,13 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
       setNotas(filteredNotes);
       
       setAdjuntos(adjuntosData);
+      if (otData?.empresa_id) {
+        apiFetch<Empresa>(`/empresas/${otData.empresa_id}`)
+          .then((emp) => {
+            if (emp?.nombre) setEmpresaInfo({ nombre: emp.nombre, ruc: emp.ruc });
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al cargar los detalles de la orden');
     } finally {
@@ -235,6 +250,43 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
     }
   };
 
+  const handleReabrirGarantia = async () => {
+    if (!ot || reabriendo) return;
+    const ok = await confirm({
+      title: `Reabrir ${ot.codigo_interno} por garantía`,
+      description: 'Se creará una nueva Orden de Trabajo vinculada como garantía, conservando cliente, equipo, técnico y plantillas.',
+      confirmLabel: 'Crear orden de garantía',
+    });
+    if (!ok) return;
+    setReabriendo(true);
+    try {
+      const nueva = await apiFetch<OrdenTrabajo>(`/ordenes/${ot.id}/reabrir`, { method: 'POST' });
+      toast.success(`Orden de garantía ${nueva.codigo_interno} creada.`);
+      router.push(`/ordenes/${nueva.id}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo reabrir la orden');
+    } finally {
+      setReabriendo(false);
+    }
+  };
+
+  const handleEliminarAdjunto = async (file: OTAdjunto) => {
+    const ok = await confirm({
+      title: 'Eliminar documento adjunto',
+      description: `Se eliminará "${file.nombre_archivo}" permanentemente de esta orden.`,
+      confirmLabel: 'Eliminar',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await apiFetch(`/ordenes/${otId}/adjuntos?adjunto_id=${file.id}`, { method: 'DELETE' });
+      setAdjuntos((prev) => prev.filter((a) => a.id !== file.id));
+      toast.success('Adjunto eliminado.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo eliminar el adjunto');
+    }
+  };
+
   const isOperator = user?.rol === 'admin' || user?.rol === 'superadmin' || user?.rol === 'operador';
 
   if (loading) {
@@ -255,33 +307,37 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Back link & breadcrumb */}
-      <div className="flex justify-between items-center">
+      {/* Back link & actions */}
+      <div className="flex flex-wrap justify-between items-center gap-3">
         <Link
           href="/ordenes"
-          className="inline-flex items-center text-xs font-semibold text-zinc-500 hover:text-zinc-800 transition-colors"
+          className="inline-flex items-center text-xs font-semibold text-zinc-500 hover:text-zinc-900 transition-colors"
         >
-          <svg className="w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+          <svg className="w-4 h-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
           Volver al listado
         </Link>
-        
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setIsInformeOpen(true)}
-            className="py-1.5 px-3 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-black transition-all print:hidden cursor-pointer flex items-center gap-1.5 active:scale-95 shadow-xs"
-          >
-            📋 Generar Informe PDF
-          </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => setIsInformeOpen(true)} className="print:hidden">
+            Informe Técnico PDF
+          </Button>
           {isOperator && (
             <>
               <Button size="sm" variant="secondary" onClick={() => setIsEditarOpen(true)}>
-                ✏️ Editar Orden
+                Editar Orden
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => setIsAsignarOpen(true)}>
-                Asignar Técnico
-              </Button>
+              {!ESTADOS_NO_ASIGNABLES.includes(ot.estado) && (
+                <Button size="sm" variant="secondary" onClick={() => setIsAsignarOpen(true)}>
+                  Asignar Técnico
+                </Button>
+              )}
+              {['COMPLETADA', 'CERRADA'].includes(ot.estado) && (
+                <Button size="sm" variant="secondary" isLoading={reabriendo} onClick={handleReabrirGarantia}>
+                  Reabrir por Garantía
+                </Button>
+              )}
               <Button size="sm" onClick={() => setIsTransicionOpen(true)}>
                 Cambiar Estado
               </Button>
@@ -324,8 +380,8 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               </div>
               <div>
                 <span className="font-semibold text-zinc-400 block mb-1">Tipo de Orden (Plantilla)</span>
-                <span className="text-indigo-800 font-semibold inline-flex items-center gap-1 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md text-[11px]">
-                  📋 {ot.plantillas && ot.plantillas.length > 0 ? ot.plantillas.map(p => p.titulo).join(', ') : (ot.plantilla?.titulo || 'Mantto General')}
+                <span className="text-teal-800 font-semibold inline-flex items-center gap-1 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md text-[11px]">
+                  {ot.plantillas && ot.plantillas.length > 0 ? ot.plantillas.map(p => p.titulo).join(', ') : (ot.plantilla?.titulo || 'Mantto General')}
                 </span>
               </div>
               {/* Canal de Ingesta oculto en v1.0: no hay canales de ingesta reales. */}
@@ -343,7 +399,7 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               )}
               <div>
                 <span className="font-semibold text-zinc-400 block mb-1">Técnico Asignado</span>
-                <span className="text-zinc-800 font-semibold text-teal-700">
+                <span className="font-semibold text-teal-700">
                   {ot.tecnico_asignado ? ot.tecnico_asignado.nombre : 'Sin Técnico Asignado'}
                 </span>
               </div>
@@ -368,8 +424,8 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
             {/* Plantillas Asociadas */}
             {(ot.plantillas?.length > 0) && (
               <div className="border-t border-zinc-100 pt-4 flex flex-col gap-2">
-                <span className="text-xs font-semibold text-zinc-400">
-                  📋 Plantillas de Trabajo Asociadas ({ot.plantillas.length})
+                <span className="text-xs font-semibold text-zinc-500">
+                  Plantillas de Trabajo Asociadas ({ot.plantillas.length})
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {ot.plantillas.map((p, idx) => (
@@ -378,11 +434,11 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${
                         idx === 0 ? 'bg-sky-50 text-sky-800 border-sky-200' :
                         idx === 1 ? 'bg-amber-50 text-amber-800 border-amber-200' :
-                        'bg-purple-50 text-purple-800 border-purple-200'
+                        'bg-teal-50 text-teal-800 border-teal-200'
                       }`}
                     >
                       {p.titulo}
-                      <span className="text-[9px] opacity-60">⏱ {p.tiempo_estimado_minutos} min</span>
+                      <span className="text-[10px] opacity-70 tabular-nums">({p.tiempo_estimado_minutos} min)</span>
                     </span>
                   ))}
                 </div>
@@ -392,9 +448,8 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
             {/* Plantillas de Seguridad Asociadas */}
             {ot.plantillas_seguridad && ot.plantillas_seguridad.length > 0 && (
               <div className="border-t border-zinc-100 pt-3 flex flex-col gap-2">
-                <span className="text-xs font-semibold text-zinc-400 flex items-center gap-1.5">
-                  <span>🛡️</span>
-                  <span>Protocolos de Seguridad Requeridos ({ot.plantillas_seguridad.length})</span>
+                <span className="text-xs font-semibold text-zinc-500">
+                  Protocolos de Seguridad Requeridos ({ot.plantillas_seguridad.length})
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {ot.plantillas_seguridad.map((ps) => (
@@ -402,9 +457,8 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                       key={ps.id}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200"
                     >
-                      <span>⚡</span>
                       <span>{ps.titulo}</span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-200/60 text-amber-900 uppercase">
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-200/60 text-amber-900 uppercase">
                         {ps.categoria}
                       </span>
                     </span>
@@ -417,17 +471,17 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
           {/* Resumen de Ejecución en Campo */}
           {(ot.fecha_salida || checklistRespuestas.length > 0 || repuestosUsados.length > 0 || ot.firma_cliente) && (
             <Card className="flex flex-col gap-5 p-5 border border-zinc-200">
-              <h3 className="text-sm font-semibold text-zinc-900 border-b border-zinc-100 pb-2 flex items-center gap-1.5">
-                <span>📋 Resumen de Ejecución en Campo</span>
+              <h3 className="text-sm font-semibold text-zinc-900 border-b border-zinc-100 pb-2">
+                Resumen de Ejecución en Campo
               </h3>
               
               {/* Telemetría GPS e Hitos de Tiempo */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs bg-zinc-50 p-3.5 rounded-xl border border-zinc-200">
                 {ot.fecha_salida && (
                   <div>
-                    <span className="font-semibold text-zinc-400 block mb-0.5">🛫 Salida a Traslado</span>
-                    <span className="text-zinc-800 font-medium">
-                      {new Date(ot.fecha_salida).toLocaleString('es-ES')}
+                    <span className="font-semibold text-zinc-500 block mb-0.5">Salida a Traslado</span>
+                    <span className="text-zinc-800 font-medium tabular-nums">
+                      {new Date(ot.fecha_salida).toLocaleString('es-PE')}
                     </span>
                     {ot.latitud_salida !== null && (
                       <span className="block text-[10px] text-zinc-400 font-mono mt-0.5">
@@ -438,9 +492,9 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                 )}
                 {ot.fecha_llegada && (
                   <div>
-                    <span className="font-semibold text-zinc-400 block mb-0.5">📍 Llegada al Sitio</span>
-                    <span className="text-zinc-800 font-medium">
-                      {new Date(ot.fecha_llegada).toLocaleString('es-ES')}
+                    <span className="font-semibold text-zinc-500 block mb-0.5">Llegada al Sitio</span>
+                    <span className="text-zinc-800 font-medium tabular-nums">
+                      {new Date(ot.fecha_llegada).toLocaleString('es-PE')}
                     </span>
                     {ot.latitud_llegada !== null && (
                       <span className="block text-[10px] text-zinc-400 font-mono mt-0.5">
@@ -525,15 +579,15 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                           </Badge>
                         </div>
                         {(rep.foto_antes || rep.foto_despues) && (
-                          <div className="flex gap-4.5 text-[10px] pt-1.5 border-t border-zinc-100 mt-1">
+                          <div className="flex gap-4 text-[10px] pt-1.5 border-t border-zinc-100 mt-1">
                             {rep.foto_antes && (
                               <a
                                 href={getFileUrl(rep.foto_antes)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-teal-600 font-semibold hover:underline flex items-center gap-1"
+                                className="text-teal-700 font-semibold hover:underline"
                               >
-                                📷 Evidencia Antes
+                                Ver evidencia antes
                               </a>
                             )}
                             {rep.foto_despues && (
@@ -541,9 +595,9 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                                 href={getFileUrl(rep.foto_despues)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-teal-600 font-semibold hover:underline flex items-center gap-1"
+                                className="text-teal-700 font-semibold hover:underline"
                               >
-                                📷 Evidencia Después
+                                Ver evidencia después
                               </a>
                             )}
                           </div>
@@ -557,15 +611,14 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               {/* Respuestas del Checklist de Seguridad Obligatorio */}
               {seguridadRespuestas.length > 0 ? (
                 <div className="flex flex-col gap-2.5">
-                  <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wide flex items-center gap-1.5">
-                    <span>🛡️</span>
-                    <span>Validaciones de Seguridad en Campo</span>
+                  <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wide">
+                    Validaciones de Seguridad en Campo
                   </span>
                   <div className="flex flex-col gap-2 bg-white rounded-lg">
                     {seguridadRespuestas.map((ans, idx) => (
-                      <div key={idx} className="flex justify-between items-start text-xs p-2.5 bg-zinc-50/50 rounded-lg border border-zinc-100">
-                        <div className="flex flex-col gap-1">
-                          <span className="font-semibold text-zinc-700 max-w-[240px]">{ans.seguridad_item?.pregunta}</span>
+                      <div key={idx} className="flex justify-between items-start gap-3 text-xs p-2.5 bg-zinc-50/50 rounded-lg border border-zinc-100">
+                        <div className="flex flex-col gap-1 min-w-0">
+                          <span className="font-semibold text-zinc-700">{ans.seguridad_item?.pregunta}</span>
                           {ans.cumple === false && (ans.justificacion || ans.motivo_no_cumplimiento) && (
                             <span className="text-[10px] text-orange-700 bg-orange-50 border border-orange-100 rounded px-1.5 py-0.5 mt-1 block">
                               <strong>Justificación NO cumple:</strong> &ldquo;{ans.justificacion || ans.motivo_no_cumplimiento}&rdquo;
@@ -587,19 +640,15 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               ) : (
                 <div className="flex flex-col gap-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wide flex items-center gap-1.5">
-                      <span>🛡️</span>
-                      <span>Protocolo de Seguridad en Campo</span>
+                    <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wide">
+                      Protocolo de Seguridad en Campo
                     </span>
                     <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
                       Pendiente en campo
                     </span>
                   </div>
-                  <div className="p-3 bg-amber-50/30 rounded-xl border border-amber-200/60 text-xs text-amber-900 flex items-center gap-2.5">
-                    <span className="text-base">⏳</span>
-                    <span>
-                      El técnico debe validar las 5 Reglas de Oro y EPP en su aplicación móvil antes de iniciar labores.
-                    </span>
+                  <div className="p-3 bg-amber-50/40 rounded-xl border border-amber-200/60 text-xs text-amber-900">
+                    El técnico debe validar el protocolo de seguridad y EPP en su vista móvil antes de iniciar labores.
                   </div>
                 </div>
               )}
@@ -607,16 +656,15 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               {/* Encuesta de Calidad de Servicio */}
               {encuestas.length > 0 && (
                 <div className="flex flex-col gap-2.5">
-                  <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wide">Encuesta de Calidad de Servicio</span>
+                  <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wide">Encuesta de Calidad de Servicio</span>
                   <div className="flex flex-col gap-2.5 bg-white rounded-lg">
                     {encuestas.map((enc, idx) => (
                       <div key={idx} className="flex flex-col gap-1.5 p-3 bg-zinc-50/50 rounded-lg border border-zinc-100">
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-2">
                           <span className="text-zinc-600 font-bold text-xs">Calificación:</span>
-                          <span className="text-amber-500 text-sm font-bold">
-                            {'★'.repeat(enc.calificacion)}{'☆'.repeat(5 - enc.calificacion)}
+                          <span className="text-amber-600 font-bold text-xs tabular-nums">
+                            {enc.calificacion} / 5
                           </span>
-                          <span className="text-zinc-500 font-semibold text-[10px] ml-1">({enc.calificacion} / 5)</span>
                         </div>
                         {enc.comentarios && (
                           <p className="text-xs text-zinc-600 bg-white border border-zinc-100 p-2 rounded leading-relaxed italic">
@@ -630,12 +678,11 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               )}
 
               {/* Firma de Cliente */}
-              {/* Firma de Cliente */}
               {ot.firma_cliente && (
                 <div className="flex flex-col gap-4 border-t border-zinc-100 pt-4">
                   <div>
-                    <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wide block mb-2">Conformidad del Cliente</span>
-                    <div className="bg-zinc-50 border border-zinc-150 rounded-xl p-3 flex flex-col gap-2.5 text-xs text-zinc-700 max-w-md">
+                    <span className="text-[11px] font-bold text-zinc-500 uppercase tracking-wide block mb-2">Conformidad del Cliente</span>
+                    <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3 flex flex-col gap-2 text-xs text-zinc-700 max-w-md">
                       {ot.firma_nombre_cliente && (
                         <p><strong>Nombre:</strong> {ot.firma_nombre_cliente}</p>
                       )}
@@ -760,17 +807,17 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                             {n.usuario?.nombre || 'Sistema'}
                           </span>
                           {isTech && (
-                            <span className="text-[9px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1 py-0.2 rounded-sm">
+                            <span className="text-[9px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 rounded-sm">
                               Técnico de campo
                             </span>
                           )}
                           {isCoord && (
-                            <span className="text-[9px] font-bold text-sky-800 bg-sky-100 border border-sky-300 px-1 py-0.2 rounded-sm">
+                            <span className="text-[9px] font-bold text-sky-800 bg-sky-100 border border-sky-300 px-1.5 py-0.5 rounded-sm">
                               Coordinación
                             </span>
                           )}
                           {n.es_interna && (
-                            <span className="text-[9px] font-bold text-amber-700 bg-amber-100 border border-amber-200 px-1 py-0.2 rounded-sm uppercase tracking-wide">
+                            <span className="text-[9px] font-bold text-amber-700 bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded-sm uppercase tracking-wide">
                               Interna
                             </span>
                           )}
@@ -842,16 +889,27 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                         {new Date(file.created_at).toLocaleDateString('es-ES')}
                       </span>
                     </div>
-                    {/* Action download */}
-                    <a
-                      href={getFileUrl(file.ruta || file.url_publica || null)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      download={file.nombre_archivo}
-                      className="text-[10px] text-teal-600 hover:text-teal-700 font-bold hover:bg-teal-50 border border-teal-100 hover:border-teal-200 p-1.5 rounded-lg transition-all"
-                    >
-                      Descargar
-                    </a>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <a
+                        href={getFileUrl(file.ruta || file.url_publica || null)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download={file.nombre_archivo}
+                        className="text-[10px] text-teal-700 hover:text-teal-900 font-semibold hover:bg-teal-50 border border-teal-200 px-2 py-1 rounded-md transition-colors"
+                      >
+                        Descargar
+                      </a>
+                      {isOperator && (
+                        <button
+                          type="button"
+                          onClick={() => handleEliminarAdjunto(file)}
+                          aria-label={`Eliminar ${file.nombre_archivo}`}
+                          className="text-[10px] text-red-600 hover:text-red-800 font-semibold hover:bg-red-50 border border-red-200 px-2 py-1 rounded-md transition-colors cursor-pointer"
+                        >
+                          Eliminar
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))
               )}
@@ -932,11 +990,14 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
           isOpen={isInformeOpen}
           onClose={() => setIsInformeOpen(false)}
           ot={ot}
+          empresaNombre={empresaInfo?.nombre}
+          empresaRuc={empresaInfo?.ruc}
           checklistRespuestas={checklistRespuestas}
           repuestosUsados={repuestosUsados}
           seguridadRespuestas={seguridadRespuestas}
           notas={notas}
           eventos={eventos}
+          encuesta={encuestas[0] ?? null}
           getFileUrl={getFileUrl}
         />
       )}

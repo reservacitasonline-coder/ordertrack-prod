@@ -2,25 +2,38 @@
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useAuth } from '../layout';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Modal } from '@/components/ui/Modal';
+import { TableSkeleton } from '@/components/ui/Skeleton';
+import { useToast } from '@/components/ui/ToastProvider';
 import { AsignarModal } from '@/components/ordenes/AsignarModal';
 import { TransicionModal } from '@/components/ordenes/TransicionModal';
 import { EditarOtModal } from '@/components/ordenes/EditarOtModal';
 import { NotasOtModal } from '@/components/ordenes/NotasOtModal';
+import { SlaConfigModal } from '@/components/ordenes/SlaConfigModal';
+import { DespachoAgendaView } from '@/components/ordenes/DespachoAgendaView';
 import { apiFetch } from '@/lib/api';
-import { ESTADO_COLORS, ESTADO_LABELS, PRIORIDAD_COLORS, PRIORIDAD_LABELS } from '@/lib/constants';
-import { OrdenTrabajo, Cliente, PrioridadOT, EstadoOT, PlantillaSeguridad } from '@/types';
+import { downloadCsv } from '@/lib/csv';
+import { evaluarSlaOT, formatearDuracionSla } from '@/lib/sla';
+import {
+  DEFAULT_SLA_CONFIG,
+  ESTADO_COLORS,
+  ESTADO_LABELS,
+  ESTADOS_NO_ASIGNABLES,
+  PRIORIDAD_COLORS,
+  PRIORIDAD_LABELS,
+} from '@/lib/constants';
+import { OrdenTrabajo, Cliente, PrioridadOT, EstadoOT, PlantillaSeguridad, SlaConfig } from '@/types';
 
 export default function OrdenesPage() {
-  const router = useRouter();
   const { user } = useAuth();
+  const toast = useToast();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [vistaModo, setVistaModo] = useState<'tabla' | 'agenda'>('tabla');
 
   // Calendario Semanal para Técnico
   const [selectedDateStr, setSelectedDateStr] = useState<string>(() => new Date().toISOString().split('T')[0]);
@@ -76,17 +89,24 @@ export default function OrdenesPage() {
 
   // Pagination & Display limits
   const [pageSize] = useState<number>(100);
-  const [page] = useState<number>(1);
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(false);
 
-  // Filters
-  const [filtroCliente, setFiltroCliente] = useState('');
+  // Filters (supports ?cliente_id= deep link)
+  const [filtroCliente, setFiltroCliente] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('cliente_id') || '';
+    }
+    return '';
+  });
   const [filtroEstado, setFiltroEstado] = useState('');
   const [filtroPrioridad, setFiltroPrioridad] = useState('');
   const [filtroPlantilla, setFiltroPlantilla] = useState('');
+  const [filtroSla, setFiltroSla] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   const hasActiveFilters = Boolean(
-    filtroCliente || filtroEstado || filtroPrioridad || filtroPlantilla || searchQuery.trim()
+    filtroCliente || filtroEstado || filtroPrioridad || filtroPlantilla || filtroSla || searchQuery.trim()
   );
 
   const handleResetFilters = useCallback(() => {
@@ -94,6 +114,7 @@ export default function OrdenesPage() {
     setFiltroEstado('');
     setFiltroPrioridad('');
     setFiltroPlantilla('');
+    setFiltroSla('');
     setSearchQuery('');
   }, []);
 
@@ -125,48 +146,25 @@ export default function OrdenesPage() {
   // Notas / Bitácora Modal
   const [selectedNotas, setSelectedNotas] = useState<{ id: number; codigoInterno: string; titulo: string } | null>(null);
 
-  // Modal de Configuración de Cierre (para Admin y Operador)
+  // Modal de Configuración de Políticas SLA y Post-Cierre (Admin y Operador)
   const [isConfigCierreOpen, setIsConfigCierreOpen] = useState(false);
   const [horasEdicionPostCierre, setHorasEdicionPostCierre] = useState<number>(24);
-  const [configCierreLoading, setConfigCierreLoading] = useState(false);
-  const [configCierreMsg, setConfigCierreMsg] = useState<{ tipo: 'ok' | 'err'; texto: string } | null>(null);
+  const [slaConfig, setSlaConfig] = useState<SlaConfig>(DEFAULT_SLA_CONFIG);
 
   useEffect(() => {
     if (user?.empresa_id) {
-      apiFetch<{ horas_edicion_post_cierre: number }>(`/empresas/${user.empresa_id}/config`)
+      apiFetch<{ horas_edicion_post_cierre?: number; sla_config?: SlaConfig }>(`/empresas/${user.empresa_id}/config`)
         .then((cfg) => {
           if (cfg && typeof cfg.horas_edicion_post_cierre === 'number') {
             setHorasEdicionPostCierre(cfg.horas_edicion_post_cierre);
+          }
+          if (cfg?.sla_config) {
+            setSlaConfig(cfg.sla_config);
           }
         })
         .catch(() => {});
     }
   }, [user?.empresa_id]);
-
-  const handleGuardarConfigCierre = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user?.empresa_id || configCierreLoading) return;
-    setConfigCierreLoading(true);
-    setConfigCierreMsg(null);
-    try {
-      await apiFetch(`/empresas/${user.empresa_id}/config`, {
-        method: 'PUT',
-        body: JSON.stringify({ horas_edicion_post_cierre: Number(horasEdicionPostCierre) }),
-      });
-      setConfigCierreMsg({ tipo: 'ok', texto: 'Configuración guardada exitosamente.' });
-      setTimeout(() => {
-        setIsConfigCierreOpen(false);
-        setConfigCierreMsg(null);
-      }, 1200);
-    } catch (err) {
-      setConfigCierreMsg({
-        tipo: 'err',
-        texto: err instanceof Error ? err.message : 'Error al guardar configuración',
-      });
-    } finally {
-      setConfigCierreLoading(false);
-    }
-  };
 
   const fetchFiltersAndList = useCallback(async () => {
     await Promise.resolve();
@@ -177,7 +175,8 @@ export default function OrdenesPage() {
         Promise<OrdenTrabajo[]>,
         Promise<Cliente[] | null>,
         Promise<{ id: number; titulo: string; tiempo_estimado_minutos: number }[]>,
-        Promise<PlantillaSeguridad[]>
+        Promise<PlantillaSeguridad[]>,
+        Promise<{ id: number; nombre: string; email: string; empresa_id: number | null }[]>
       ] = [
         user?.rol === 'tecnico'
           ? apiFetch<OrdenTrabajo[]>('/ordenes')
@@ -185,15 +184,20 @@ export default function OrdenesPage() {
         user?.rol !== 'tecnico' ? apiFetch<Cliente[]>('/clientes') : Promise.resolve(null),
         apiFetch<{ id: number; titulo: string; tiempo_estimado_minutos: number }[]>('/plantillas').catch(() => []),
         apiFetch<PlantillaSeguridad[]>('/plantillas/seguridad').catch(() => []),
+        user?.rol !== 'tecnico'
+          ? apiFetch<{ id: number; nombre: string; email: string; empresa_id: number | null }[]>('/usuarios/tecnicos').catch(() => [])
+          : Promise.resolve([]),
       ];
 
-      const [ordenesData, clientesData, plantillasData, plantillasSegData] = await Promise.all(promises);
+      const [ordenesData, clientesData, plantillasData, plantillasSegData, tecnicosData] = await Promise.all(promises);
       const finalOrdenes = Array.isArray(ordenesData) ? ordenesData : [];
 
       setOrdenes(finalOrdenes);
+      setHasMore(finalOrdenes.length === pageSize);
       if (clientesData) setClientes(clientesData);
       if (plantillasData) setPlantillasDisponibles(plantillasData);
       if (plantillasSegData) setPlantillasSeguridadDisponibles(plantillasSegData);
+      if (tecnicosData) setTecnicosDisponibles(tecnicosData);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al sincronizar las órdenes de trabajo');
     } finally {
@@ -276,6 +280,7 @@ export default function OrdenesPage() {
       setCrearDescripcion('');
       setSelectedPlantillaIds([]);
       setSelectedPlantillaSeguridadIds([]);
+      toast.success('Orden de trabajo registrada correctamente.');
       fetchFiltersAndList();
     } catch (err) {
       setCrearError(err instanceof Error ? err.message : 'Error al registrar la orden');
@@ -284,9 +289,24 @@ export default function OrdenesPage() {
     }
   };
 
+  const contratosPorCliente = useMemo(() => {
+    const map = new Map<number, Cliente['contrato']>();
+    for (const c of clientes) {
+      if (c.contrato) map.set(c.id, c.contrato);
+    }
+    return map;
+  }, [clientes]);
+
+  const ordenesConContrato = useMemo(() => {
+    return ordenes.map((ot) => {
+      const contrato = ot.cliente?.contrato ?? contratosPorCliente.get(ot.cliente?.id) ?? null;
+      return contrato ? { ...ot, cliente: { ...ot.cliente, contrato } } : ot;
+    });
+  }, [ordenes, contratosPorCliente]);
+
   // Filtered & Sorted OT List
   const filteredAndSortedOrdenes = useMemo(() => {
-    let result = [...ordenes];
+    let result = [...ordenesConContrato];
 
     if (filtroCliente) {
       result = result.filter((ot) => ot.cliente.id === Number(filtroCliente));
@@ -302,6 +322,13 @@ export default function OrdenesPage() {
       result = result.filter(
         (ot) => ot.plantillas?.some((p) => p.id === pid) || ot.plantilla_id === pid
       );
+    }
+    if (filtroSla) {
+      result = result.filter((ot) => {
+        const ev = evaluarSlaOT(ot, { empresaSla: slaConfig });
+        if (!ev) return false;
+        return ev.estado === filtroSla;
+      });
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -334,7 +361,57 @@ export default function OrdenesPage() {
     });
 
     return result;
-  }, [ordenes, filtroCliente, filtroEstado, filtroPrioridad, filtroPlantilla, searchQuery, selectedDateStr, user]);
+  }, [ordenesConContrato, filtroCliente, filtroEstado, filtroPrioridad, filtroPlantilla, filtroSla, slaConfig, searchQuery, selectedDateStr, user]);
+
+  const handleExportCsv = useCallback(() => {
+    const headers = [
+      'Código OT',
+      'Código Externo',
+      'Servicio / Título',
+      'Cliente',
+      'RUC Cliente',
+      'Técnico Asignado',
+      'Prioridad',
+      'Estado',
+      'SLA Objetivo (h)',
+      'Estado SLA',
+      'Fecha Programada',
+      'Fecha Recepción',
+      'Fecha Cierre',
+    ];
+    const rows = filteredAndSortedOrdenes.map((ot) => {
+      const sla = evaluarSlaOT(ot, { empresaSla: slaConfig });
+      const slaLabel = !sla
+        ? 'N/A'
+        : sla.cumplido === true
+          ? 'Cumplido'
+          : sla.cumplido === false
+            ? 'Incumplido'
+            : sla.estado === 'critical'
+              ? 'Vencido'
+              : sla.estado === 'warning'
+                ? 'En riesgo'
+                : 'En plazo';
+      return [
+        ot.codigo_interno,
+        ot.codigo_externo || '',
+        ot.titulo,
+        ot.cliente?.nombre || '',
+        ot.cliente?.ruc || '',
+        ot.tecnico_asignado?.nombre || 'Sin asignar',
+        PRIORIDAD_LABELS[ot.prioridad] || ot.prioridad,
+        ESTADO_LABELS[ot.estado] || ot.estado,
+        sla ? sla.objetivo_horas : '',
+        slaLabel,
+        ot.fecha_programada ? ot.fecha_programada.substring(0, 16).replace('T', ' ') : '',
+        ot.fecha_recepcion ? ot.fecha_recepcion.substring(0, 16).replace('T', ' ') : '',
+        ot.fecha_cierre ? ot.fecha_cierre.substring(0, 16).replace('T', ' ') : '',
+      ];
+    });
+    const stamp = new Date().toISOString().substring(0, 10);
+    downloadCsv(`ordertrack_ordenes_${stamp}.csv`, headers, rows);
+    toast.success(`Exportadas ${rows.length} órdenes en CSV.`);
+  }, [filteredAndSortedOrdenes, slaConfig, toast]);
 
   // Count of displayed OTs
   const totalCount = filteredAndSortedOrdenes.length;
@@ -364,25 +441,74 @@ export default function OrdenesPage() {
 
         {/* Action Buttons */}
         {isOperator && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* View Switcher: Lista / Agenda */}
+            <div className="inline-flex rounded-lg border border-zinc-200 bg-white p-0.5 shadow-2xs" role="tablist" aria-label="Modo de visualización">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={vistaModo === 'tabla'}
+                onClick={() => setVistaModo('tabla')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  vistaModo === 'tabla'
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+                Lista
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={vistaModo === 'agenda'}
+                onClick={() => setVistaModo('agenda')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  vistaModo === 'agenda'
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                Agenda Despacho
+              </button>
+            </div>
+
             <button
-              onClick={() => {
-                setConfigCierreMsg(null);
-                setIsConfigCierreOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200/90 rounded-lg text-xs font-semibold shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
-              title="Configurar ventana de tiempo para edición post-cierre de OTs por el técnico"
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredAndSortedOrdenes.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200/90 rounded-lg text-xs font-semibold shadow-2xs transition-colors disabled:opacity-40 cursor-pointer shrink-0"
+              title="Exportar órdenes filtradas a CSV"
             >
-              <svg className="w-3.5 h-3.5 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+              <svg className="w-3.5 h-3.5 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+              </svg>
+              Exportar CSV
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsConfigCierreOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-200/90 rounded-lg text-xs font-semibold shadow-2xs transition-colors cursor-pointer shrink-0"
+              title="Configurar SLA por prioridad y ventana de edición post-cierre"
+            >
+              <svg className="w-3.5 h-3.5 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <span>Edición Post-Cierre ({horasEdicionPostCierre}h)</span>
+              <span>Políticas SLA ({horasEdicionPostCierre}h)</span>
             </button>
+
             <button
+              type="button"
               onClick={handleOpenCrear}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-2xs transition-all active:scale-95 cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-2xs transition-colors active:scale-[0.98] cursor-pointer shrink-0"
             >
-              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
               Nueva Orden
@@ -492,30 +618,55 @@ export default function OrdenesPage() {
               ))}
             </select>
 
+            {/* SLA */}
+            <select
+              value={filtroSla}
+              onChange={(e) => setFiltroSla(e.target.value)}
+              aria-label="Filtrar por estado de SLA"
+              className="text-xs bg-white border border-zinc-200 text-zinc-800 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-zinc-950 transition-all font-medium cursor-pointer"
+            >
+              <option value="">Todo SLA</option>
+              <option value="critical">SLA Vencido</option>
+              <option value="warning">SLA En Riesgo (&ge;75%)</option>
+              <option value="ok">SLA En Plazo</option>
+            </select>
+
             {/* Clear Button */}
             {hasActiveFilters && (
               <button
+                type="button"
                 onClick={handleResetFilters}
-                className="px-2.5 py-2 text-xs font-semibold text-zinc-600 hover:text-zinc-950 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold text-zinc-600 hover:text-zinc-950 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors cursor-pointer"
                 title="Restablecer todos los filtros"
               >
-                Limpiar ✕
+                <span>Limpiar</span>
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
               </button>
             )}
           </div>
         </div>
       </Card>
 
-      {/* 3. Content Area: Lista Ejecutiva (Tabla) */}
+      {/* 3. Content Area: Lista Ejecutiva o Agenda de Despacho */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-20 text-xs text-zinc-400 gap-2">
-          <Spinner size="lg" />
-          <span className="font-medium tracking-wide">Cargando órdenes de trabajo...</span>
-        </div>
+        <TableSkeleton rows={7} cols={8} />
       ) : error ? (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-700">
-          ⚠️ {error}
-        </div>
+        <ErrorMessage
+          title="No se pudieron cargar las órdenes"
+          message={error}
+          retry={fetchFiltersAndList}
+        />
+      ) : isOperator && vistaModo === 'agenda' ? (
+        <DespachoAgendaView
+          ordenes={filteredAndSortedOrdenes}
+          tecnicos={tecnicosDisponibles}
+          slaConfig={slaConfig}
+          canEdit={isOperator}
+          onAssign={(ot) => setSelectedAsignar({ id: ot.id, empresaId: ot.empresa_id })}
+          onEdit={(ot) => setSelectedEditar(ot)}
+        />
       ) : filteredAndSortedOrdenes.length === 0 ? (
         <EmptyState
           title="Sin órdenes de trabajo"
@@ -524,69 +675,76 @@ export default function OrdenesPage() {
               ? 'No se encontraron órdenes que coincidan con los filtros aplicados.'
               : 'Aún no se han registrado órdenes de trabajo en el sistema.'
           }
+          action={
+            hasActiveFilters ? (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 cursor-pointer"
+              >
+                Restablecer filtros
+              </button>
+            ) : undefined
+          }
         />
       ) : (
-        /* VISTA TABLA (Estilo Ejecutivo Idéntico al Dashboard - Sin scroll horizontal) */
         <Card className="p-0 border border-zinc-200/90 overflow-hidden shadow-2xs">
-          {/* Vista Tabla Desktop/Tablet - Ajustada al 100% de ancho sin desbordamiento */}
-          <div className="hidden md:block w-full">
-            <table className="w-full text-left text-xs border-collapse table-fixed">
-              <colgroup>
-                <col className="w-[100px]" />
-                <col className="w-auto" />
-                <col className="w-[150px]" />
-                <col className="w-[130px]" />
-                <col className="w-[90px]" />
-                <col className="w-[115px]" />
-                <col className="w-[100px]" />
-                <col className="w-[125px]" />
-              </colgroup>
+          {/* Vista Tabla Desktop/Tablet */}
+          <div className="hidden md:block w-full overflow-x-auto">
+            <table className="w-full min-w-[960px] text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-zinc-200 bg-zinc-50/80 text-zinc-500 font-medium text-[11px]">
-                  <th className="py-2.5 px-3">
+                  <th className="py-2.5 px-3 w-[105px]">
                     <span className="inline-flex items-center gap-1 font-semibold text-zinc-800" title="Ordenado de más reciente a más antiguo">
                       Código OT
-                      <svg className="w-3 h-3 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                      <svg className="w-3 h-3 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                       </svg>
                     </span>
                   </th>
                   <th className="py-2.5 px-3">Servicio / Equipo</th>
-                  <th className="py-2.5 px-3">Cliente</th>
-                  <th className="py-2.5 px-3">Técnico</th>
-                  <th className="py-2.5 px-3">Prioridad</th>
-                  <th className="py-2.5 px-3">Estado</th>
-                  <th className="py-2.5 px-3">Fecha</th>
-                  <th className="py-2.5 px-3 text-right">Acciones</th>
+                  <th className="py-2.5 px-3 w-[150px]">Cliente</th>
+                  <th className="py-2.5 px-3 w-[130px]">Técnico</th>
+                  <th className="py-2.5 px-3 w-[85px]">Prioridad</th>
+                  <th className="py-2.5 px-3 w-[125px]">Estado</th>
+                  <th className="py-2.5 px-3 w-[110px]">SLA</th>
+                  <th className="py-2.5 px-3 w-[95px]">Fecha</th>
+                  <th className="py-2.5 px-3 text-right w-[185px]">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {filteredAndSortedOrdenes.map((ot) => {
                   const prioColor = PRIORIDAD_COLORS[ot.prioridad];
                   const stateColor = ESTADO_COLORS[ot.estado];
+                  const sla = evaluarSlaOT(ot, { empresaSla: slaConfig });
+                  const canAssign = !ESTADOS_NO_ASIGNABLES.includes(ot.estado);
                   return (
                     <tr key={ot.id} className="hover:bg-zinc-50/60 transition-colors">
-                      <td className="py-2.5 px-3 font-mono text-[11px] truncate">
+                      <td className="py-2.5 px-3 font-mono text-[11px] whitespace-nowrap">
                         <Link
                           href={isTecnico ? `/tecnico/ordenes/${ot.id}` : `/ordenes/${ot.id}`}
-                          className="font-semibold text-zinc-900 hover:text-teal-600 hover:underline transition-colors block truncate"
+                          className="font-semibold text-zinc-900 hover:text-teal-700 hover:underline transition-colors"
                           title={`Ver detalle de orden ${ot.codigo_interno}`}
                         >
                           {ot.codigo_interno}
                         </Link>
                       </td>
-                      <td className="py-2.5 px-3 text-zinc-800 font-medium truncate" title={ot.titulo}>
+                      <td className="py-2.5 px-3 text-zinc-800 font-medium max-w-[260px] truncate" title={ot.titulo}>
                         {ot.titulo}
                       </td>
-                      <td className="py-2.5 px-3 text-zinc-600 font-medium truncate" title={ot.cliente?.nombre}>
-                        <Link
-                          href={`/clientes/${ot.cliente?.id || ''}`}
-                          className="hover:underline hover:text-zinc-950 truncate block"
-                        >
-                          {ot.cliente?.nombre ?? '—'}
-                        </Link>
+                      <td className="py-2.5 px-3 text-zinc-600 font-medium max-w-[150px] truncate" title={ot.cliente?.nombre}>
+                        {ot.cliente?.id ? (
+                          <Link
+                            href={`/clientes/${ot.cliente.id}`}
+                            className="hover:underline hover:text-zinc-950 truncate block"
+                          >
+                            {ot.cliente.nombre}
+                          </Link>
+                        ) : (
+                          '—'
+                        )}
                       </td>
-                      <td className="py-2.5 px-3 text-zinc-600 truncate" title={ot.tecnico_asignado?.nombre || 'Sin asignar'}>
+                      <td className="py-2.5 px-3 text-zinc-600 max-w-[130px] truncate" title={ot.tecnico_asignado?.nombre || 'Sin asignar'}>
                         {ot.tecnico_asignado?.nombre || (
                           <span className="text-zinc-400 italic">Sin asignar</span>
                         )}
@@ -597,38 +755,97 @@ export default function OrdenesPage() {
                         </Badge>
                       </td>
                       <td className="py-2.5 px-3">
-                        <Badge bg={stateColor.bg} text={stateColor.text} border={stateColor.border} className="text-[10px]">
+                        <Badge
+                          bg={stateColor.bg}
+                          text={stateColor.text}
+                          border={stateColor.border}
+                          dot={stateColor.dot}
+                          className="text-[10px]"
+                        >
                           {ESTADO_LABELS[ot.estado]}
                         </Badge>
                       </td>
-                      <td className="py-2.5 px-3 text-zinc-500 font-mono text-[11px] truncate">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {!sla ? (
+                          <span className="text-[11px] text-zinc-400">—</span>
+                        ) : sla.cumplido === true ? (
+                          <span
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums"
+                            title={`Objetivo ${sla.objetivo_horas}h (${sla.origen})`}
+                          >
+                            OK · {sla.objetivo_horas}h
+                          </span>
+                        ) : sla.cumplido === false ? (
+                          <span
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 tabular-nums"
+                            title={`Objetivo ${sla.objetivo_horas}h (${sla.origen})`}
+                          >
+                            Fuera SLA
+                          </span>
+                        ) : sla.estado === 'critical' ? (
+                          <span
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 tabular-nums"
+                            title={`Objetivo ${sla.objetivo_horas}h (${sla.origen})`}
+                          >
+                            +{formatearDuracionSla(Math.abs(sla.minutos_restantes))}
+                          </span>
+                        ) : sla.estado === 'warning' ? (
+                          <span
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 tabular-nums"
+                            title={`Objetivo ${sla.objetivo_horas}h (${sla.origen})`}
+                          >
+                            {formatearDuracionSla(sla.minutos_restantes)}
+                          </span>
+                        ) : (
+                          <span
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-50 text-zinc-600 border border-zinc-200 tabular-nums"
+                            title={`Objetivo ${sla.objetivo_horas}h (${sla.origen})`}
+                          >
+                            {formatearDuracionSla(sla.minutos_restantes)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-zinc-500 font-mono text-[11px] whitespace-nowrap tabular-nums">
                         {ot.fecha_programada
                           ? ot.fecha_programada.substring(0, 10).split('-').reverse().join('/')
                           : '—'}
                       </td>
-                      <td className="py-2.5 px-3 text-right">
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
                         {isOperator ? (
-                          <div className="inline-flex items-center justify-end gap-1 w-full">
+                          <div className="inline-flex items-center justify-end gap-1">
                             <button
+                              type="button"
+                              onClick={() => setSelectedTransicion({ id: ot.id, estado: ot.estado })}
+                              className="text-[11px] font-medium text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-1 rounded-md transition-colors cursor-pointer"
+                              title="Cambiar estado de la orden"
+                            >
+                              Estado
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => setSelectedNotas({ id: ot.id, codigoInterno: ot.codigo_interno, titulo: ot.titulo })}
-                              className="text-[11px] font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-0.5 rounded transition-colors cursor-pointer"
+                              className="text-[11px] font-medium text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-1 rounded-md transition-colors cursor-pointer"
                               title="Bitácora y detalles de trabajo"
                             >
                               Notas
                             </button>
                             <button
+                              type="button"
                               onClick={() => setSelectedEditar(ot)}
-                              className="text-[11px] font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-0.5 rounded transition-colors cursor-pointer"
+                              className="text-[11px] font-medium text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-1 rounded-md transition-colors cursor-pointer"
                               title="Editar orden"
                             >
                               Editar
                             </button>
-                            <button
-                              onClick={() => setSelectedAsignar({ id: ot.id, empresaId: ot.empresa_id })}
-                              className="text-[11px] font-semibold bg-teal-600 hover:bg-teal-700 text-white px-2 py-0.5 rounded transition-colors cursor-pointer"
-                            >
-                              Asignar
-                            </button>
+                            {canAssign && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedAsignar({ id: ot.id, empresaId: ot.empresa_id })}
+                                className="text-[11px] font-semibold bg-teal-600 hover:bg-teal-700 text-white px-2 py-1 rounded-md transition-colors cursor-pointer"
+                              >
+                                Asignar
+                              </button>
+                            )}
                           </div>
                         ) : (
                           <span className="text-[11px] text-zinc-400">—</span>
@@ -640,6 +857,31 @@ export default function OrdenesPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Pagination Footer */}
+          {!isTecnico && (page > 1 || hasMore) && (
+            <div className="hidden md:flex items-center justify-between px-4 py-3 border-t border-zinc-100 bg-zinc-50/50 text-xs text-zinc-600">
+              <span className="tabular-nums">Página {page} · {filteredAndSortedOrdenes.length} órdenes visibles</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1 rounded-md border border-zinc-200 bg-white hover:bg-zinc-50 disabled:opacity-40 font-medium cursor-pointer"
+                >
+                  Anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={!hasMore}
+                  onClick={() => setPage((p) => p + 1)}
+                  className="px-3 py-1 rounded-md border border-zinc-200 bg-white hover:bg-zinc-50 disabled:opacity-40 font-medium cursor-pointer"
+                >
+                  Siguiente
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Vista Mobile Compacta - Sin scroll horizontal */}
           <div className="md:hidden divide-y divide-zinc-100">
@@ -840,8 +1082,10 @@ export default function OrdenesPage() {
             {plantillasSeguridadDisponibles.length > 0 && (
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block font-semibold text-zinc-700 text-xs flex items-center gap-1.5">
-                    <span>🛡️</span>
+                  <label className="font-semibold text-zinc-700 text-xs flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
                     <span>Protocolos de Seguridad Requeridos</span>
                   </label>
                   <span className="text-[10px] text-zinc-400">Seleccione según el riesgo del trabajo</span>
@@ -873,7 +1117,7 @@ export default function OrdenesPage() {
                         <div className="flex flex-col min-w-0">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold leading-tight">{ps.titulo}</span>
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 uppercase shrink-0">
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 uppercase shrink-0">
                               {ps.categoria}
                             </span>
                           </div>
@@ -951,97 +1195,20 @@ export default function OrdenesPage() {
         />
       )}
 
-      {/* Modal de Configuración de Tiempo Post-Cierre (Admin / Coordinador) */}
-      <Modal
-        isOpen={isConfigCierreOpen}
-        onClose={() => setIsConfigCierreOpen(false)}
-        title="Política de Edición Post-Cierre (Perfil Técnico)"
-      >
-        <form onSubmit={handleGuardarConfigCierre} className="flex flex-col gap-4">
-          <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-600 leading-relaxed">
-            <p className="font-semibold text-zinc-800 mb-1">⏰ Control de Edición en Campo:</p>
-            Establece el tiempo límite posterior al cierre de una orden durante el cual el técnico asignado aún puede visualizar y modificar los datos del informe (checklist, repuestos consumidos, fotos o firma). Pasado este plazo, la orden queda estrictamente bloqueada en modo de solo lectura.
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-zinc-700">Preajustes comunes:</label>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
-              {[
-                { label: 'Inmediato (0h)', val: 0 },
-                { label: '2 horas', val: 2 },
-                { label: '4 horas', val: 4 },
-                { label: '12 horas', val: 12 },
-                { label: '24 horas (1 día)', val: 24 },
-                { label: '48 horas (2 días)', val: 48 },
-                { label: '72 horas (3 días)', val: 72 },
-              ].map((preset) => (
-                <button
-                  key={preset.val}
-                  type="button"
-                  onClick={() => setHorasEdicionPostCierre(preset.val)}
-                  className={`px-2 py-1.5 rounded-lg text-xs font-medium border text-center transition-all cursor-pointer ${
-                    horasEdicionPostCierre === preset.val
-                      ? 'bg-teal-50 border-teal-500 text-teal-800 font-bold ring-1 ring-teal-500'
-                      : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-zinc-700">
-              Horas permitidas para edición (0 = sin edición posterior):
-            </label>
-            <input
-              type="number"
-              min="0"
-              max="720"
-              value={horasEdicionPostCierre}
-              onChange={(e) => setHorasEdicionPostCierre(Math.max(0, parseInt(e.target.value) || 0))}
-              className="w-full px-3 py-2 border border-zinc-200 rounded-lg text-xs font-medium focus:ring-1 focus:ring-teal-500 focus:outline-none"
-              placeholder="Ej. 24"
-            />
-            <span className="text-[11px] text-zinc-500">
-              {horasEdicionPostCierre === 0
-                ? '🔒 Las órdenes cerradas quedan bloqueadas de inmediato para los técnicos.'
-                : `⏱️ El técnico dispondrá de ${horasEdicionPostCierre} hora(s) después del cierre para editar.`}
-            </span>
-          </div>
-
-          {configCierreMsg && (
-            <div
-              className={`p-2.5 rounded-lg text-xs font-medium border ${
-                configCierreMsg.tipo === 'ok'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-red-50 border-red-200 text-red-800'
-              }`}
-            >
-              {configCierreMsg.tipo === 'ok' ? '✓ ' : '⚠️ '}
-              {configCierreMsg.texto}
-            </div>
-          )}
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100">
-            <button
-              type="button"
-              onClick={() => setIsConfigCierreOpen(false)}
-              className="px-3 py-1.5 border border-zinc-200 text-zinc-700 rounded-lg text-xs font-medium hover:bg-zinc-50 cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={configCierreLoading}
-              className="px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold shadow-xs disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-            >
-              {configCierreLoading ? 'Guardando...' : 'Guardar Política'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      {/* Modal de Políticas SLA y Edición Post-Cierre */}
+      {user?.empresa_id && (
+        <SlaConfigModal
+          isOpen={isConfigCierreOpen}
+          onClose={() => setIsConfigCierreOpen(false)}
+          empresaId={user.empresa_id}
+          initialHorasPostCierre={horasEdicionPostCierre}
+          initialSlaConfig={slaConfig}
+          onSaved={(horas, newSla) => {
+            setHorasEdicionPostCierre(horas);
+            setSlaConfig(newSla);
+          }}
+        />
+      )}
 
       {/* Modal de Notas y Bitácora para el Coordinador */}
       {selectedNotas && (
