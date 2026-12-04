@@ -66,6 +66,7 @@ test.describe('E2E Real contra Supabase (Empresa Demo con limpieza automática)'
   test('ciclo completo real: Admin crea y asigna OT → Técnico la ejecuta y cierra → Admin verifica informe y garantía', async ({
     browser,
   }) => {
+    test.setTimeout(120_000);
     // 1. Sesión Admin real
     const adminCtx = await browser.newContext();
     const adminPage = await adminCtx.newPage();
@@ -142,7 +143,8 @@ test.describe('E2E Real contra Supabase (Empresa Demo con limpieza automática)'
     await expect(techPage.getByRole('button', { name: /Confirmar Llegada al Sitio/i })).toBeVisible();
     await techPage.getByRole('button', { name: /Confirmar Llegada al Sitio/i }).click();
 
-    // Paso 2: Seguridad (responder todos los ítems de la empresa con Cumple)
+    // Paso 2: Seguridad (esperar a que la transición tras /llegada muestre el protocolo)
+    await expect(techPage.getByRole('heading', { name: 'Protocolo de Seguridad' })).toBeVisible({ timeout: 15_000 });
     const cumpleBtns = techPage.getByRole('button', { name: 'Cumple', exact: true });
     const countSeg = await cumpleBtns.count();
     for (let i = 0; i < countSeg; i++) {
@@ -150,14 +152,19 @@ test.describe('E2E Real contra Supabase (Empresa Demo con limpieza automática)'
     }
     await techPage.getByRole('button', { name: /Guardar y continuar/i }).click();
 
-    // Paso 3: Checklist (sin plantilla vinculada avanza limpio)
+    // Paso 3: Checklist (esperar a que avance a Paso 3 tras guardar seguridad)
+    await expect(techPage.getByText(/no tiene una plantilla técnica vinculada|Inspección Técnica/i)).toBeVisible({
+      timeout: 15_000,
+    });
     await techPage.getByRole('button', { name: /Guardar y continuar/i }).click();
 
-    // Paso 4: Repuestos (marcar No utilicé repuestos)
+    // Paso 4: Repuestos (esperar Paso 4 y marcar No utilicé repuestos)
+    await expect(techPage.getByRole('heading', { name: 'Consumo de Repuestos' })).toBeVisible({ timeout: 15_000 });
     await techPage.getByText(/No utilicé repuestos/i).click();
     await techPage.getByRole('button', { name: /Guardar y continuar/i }).click();
 
     // Paso 5: Cierre real con firma canvas + encuesta
+    await expect(techPage.getByRole('heading', { name: 'Conformidad del Cliente' })).toBeVisible({ timeout: 15_000 });
     await techPage.getByLabel(/Nombre completo del receptor/i).fill('Supervisor Cliente E2E');
     await techPage.getByLabel(/DNI \/ Documento de identidad/i).fill('40506070');
 
