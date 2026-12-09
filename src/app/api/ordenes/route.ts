@@ -4,8 +4,9 @@ import {
   ESTADOS_INICIALES,
   OT_CAMPOS_CREAR,
   esConflictoDeCodigo,
+  formatearCodigo,
+  numeroDeCodigo,
   pickCampos,
-  siguienteCodigo,
   validarRefsOT,
 } from '../_lib/ordenes'
 
@@ -139,16 +140,19 @@ export async function POST(request: Request) {
   let insertError: { message: string; code?: string } | null = null
 
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { data: lastOt } = await supabase
+    const { data: existingCodes } = await supabase
       .from('ordenes_trabajo')
-      .select('id, codigo_interno')
+      .select('codigo_interno')
       .eq('empresa_id', empresa_id)
       .eq('es_reapertura', false)
-      .order('id', { ascending: false })
-      .limit(1)
-      .maybeSingle()
 
-    const codigo_interno = siguienteCodigo(lastOt?.codigo_interno, attempt)
+    let maxNum = 0
+    for (const row of existingCodes ?? []) {
+      const n = numeroDeCodigo((row as { codigo_interno?: string }).codigo_interno)
+      if (n !== null && n > maxNum) maxNum = n
+    }
+
+    const codigo_interno = formatearCodigo(maxNum + 1 + attempt)
 
     const res = await supabase
       .from('ordenes_trabajo')

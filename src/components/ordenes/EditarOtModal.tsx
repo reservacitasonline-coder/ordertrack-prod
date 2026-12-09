@@ -85,20 +85,32 @@ export const EditarOtModal: React.FC<EditarOtModalProps> = ({
       setSelectedPlantillasSeguridad(psIds);
       setError(null);
 
-      // Load available clients, technicians and templates
+      // Load available clients, technicians, templates AND full OT detail (includes plantillas_seguridad)
       async function loadSelectOptions() {
         setLoading(true);
         try {
-          const [cls, tecs, plans, sPlans] = await Promise.all([
+          const [cls, tecs, plans, sPlans, fullOt] = await Promise.all([
             apiFetch<Cliente[]>('/clientes').catch(() => []),
             apiFetch<{ id: number; nombre: string; email: string }[]>(`/usuarios/tecnicos?empresa_id=${ot.empresa_id}`).catch(() => []),
             apiFetch<PlantillaTrabajo[]>('/plantillas').catch(() => []),
             apiFetch<PlantillaSeguridad[]>('/plantillas/seguridad').catch(() => []),
+            apiFetch<OrdenTrabajo>(`/ordenes/${ot.id}`).catch(() => null),
           ]);
           setClientes(cls || []);
           setTecnicos(tecs || []);
           setPlantillas(plans || []);
           setPlantillasSeguridad(sPlans || []);
+
+          if (fullOt) {
+            if (fullOt.plantillas && fullOt.plantillas.length > 0) {
+              setSelectedPlantillas(fullOt.plantillas.map((p) => p.id));
+            } else if (fullOt.plantilla_id) {
+              setSelectedPlantillas([fullOt.plantilla_id]);
+            }
+            if (Array.isArray(fullOt.plantillas_seguridad)) {
+              setSelectedPlantillasSeguridad(fullOt.plantillas_seguridad.map((ps) => ps.id));
+            }
+          }
         } catch (err) {
           console.error('Error loading options for edit modal:', err);
         } finally {

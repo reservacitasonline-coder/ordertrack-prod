@@ -40,16 +40,59 @@ export default function OrdenesPage() {
     }
     return 'tabla';
   });
-  const vistaInitRef = useRef(false);
 
-  useEffect(() => {
-    if (vistaInitRef.current || !user) return;
-    vistaInitRef.current = true;
-    const urlVista = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('vista') : null;
-    if (!urlVista && user.rol === 'operador') {
-      setVistaModo('agenda');
+  // Columnas configurables (Operador / Admin)
+  type ColKey = 'codigo_externo' | 'titulo' | 'cliente' | 'tecnico' | 'prioridad' | 'estado' | 'sla' | 'fecha' | 'acciones';
+  const COLUMN_DEFS: { key: ColKey; label: string }[] = useMemo(
+    () => [
+      { key: 'codigo_externo', label: 'OT Cliente' },
+      { key: 'titulo', label: 'Servicio / Equipo' },
+      { key: 'cliente', label: 'Cliente' },
+      { key: 'tecnico', label: 'Técnico' },
+      { key: 'prioridad', label: 'Prioridad' },
+      { key: 'estado', label: 'Estado' },
+      { key: 'sla', label: 'SLA' },
+      { key: 'fecha', label: 'Fecha' },
+      { key: 'acciones', label: 'Acciones' },
+    ],
+    []
+  );
+  const DEFAULT_VISIBLE_COLS: Record<ColKey, boolean> = useMemo(
+    () => ({
+      codigo_externo: true,
+      titulo: true,
+      cliente: true,
+      tecnico: true,
+      prioridad: true,
+      estado: true,
+      sla: true,
+      fecha: true,
+      acciones: true,
+    }),
+    []
+  );
+  const [visibleCols, setVisibleCols] = useState<Record<ColKey, boolean>>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('ordertrack_ordenes_cols_v1');
+        if (saved) return { ...DEFAULT_VISIBLE_COLS, ...JSON.parse(saved) };
+      } catch {}
     }
-  }, [user]);
+    return DEFAULT_VISIBLE_COLS;
+  });
+  const [isColsMenuOpen, setIsColsMenuOpen] = useState(false);
+
+  const toggleColumn = (key: ColKey) => {
+    setVisibleCols((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('ordertrack_ordenes_cols_v1', JSON.stringify(next));
+        } catch {}
+      }
+      return next;
+    });
+  };
 
   // Calendario Semanal para Técnico
   const [selectedDateStr, setSelectedDateStr] = useState<string>(() => new Date().toISOString().split('T')[0]);
@@ -817,6 +860,59 @@ export default function OrdenesPage() {
               </select>
             )}
 
+            {/* Selector de Columnas (Operador / Admin) */}
+            {isOperator && vistaModo === 'tabla' && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsColsMenuOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-zinc-700 hover:text-zinc-950 bg-white border border-zinc-200 hover:bg-zinc-50 rounded-lg transition-colors cursor-pointer"
+                  title="Elegir columnas visibles en la tabla"
+                >
+                  <span>Columnas</span>
+                  <svg className="w-3.5 h-3.5 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+                {isColsMenuOpen && (
+                  <>
+                    <div className="fixed inset-0 z-20" onClick={() => setIsColsMenuOpen(false)} />
+                    <div className="absolute right-0 mt-1.5 w-52 bg-white border border-zinc-200 rounded-xl shadow-lg p-2.5 z-30 flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between pb-1.5 border-b border-zinc-100">
+                        <span className="text-[11px] font-bold text-zinc-700">Columnas visibles</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVisibleCols(DEFAULT_VISIBLE_COLS);
+                            if (typeof window !== 'undefined') {
+                              localStorage.removeItem('ordertrack_ordenes_cols_v1');
+                            }
+                          }}
+                          className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer"
+                        >
+                          Restablecer
+                        </button>
+                      </div>
+                      {COLUMN_DEFS.map((col) => (
+                        <label
+                          key={col.key}
+                          className="flex items-center gap-2 px-1.5 py-1 rounded-md hover:bg-zinc-50 text-xs text-zinc-800 cursor-pointer select-none"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={visibleCols[col.key]}
+                            onChange={() => toggleColumn(col.key)}
+                            className="rounded border-zinc-300 text-teal-600 focus:ring-teal-500"
+                          />
+                          <span>{col.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Clear Button */}
             {hasActiveFilters && (
               <button
@@ -882,7 +978,7 @@ export default function OrdenesPage() {
             <table className="w-full min-w-[960px] text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-zinc-200 bg-zinc-50/80 text-zinc-500 font-medium text-[11px]">
-                  <th className="py-2.5 px-3 w-[105px]">
+                  <th className="py-2.5 px-3 w-[110px]">
                     <span className="inline-flex items-center gap-1 font-semibold text-zinc-800" title="Ordenado de más reciente a más antiguo">
                       Código OT
                       <svg className="w-3 h-3 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
@@ -890,14 +986,15 @@ export default function OrdenesPage() {
                       </svg>
                     </span>
                   </th>
-                  <th className="py-2.5 px-3">Servicio / Equipo</th>
-                  <th className="py-2.5 px-3 w-[150px]">Cliente</th>
-                  <th className="py-2.5 px-3 w-[130px]">Técnico</th>
-                  <th className="py-2.5 px-3 w-[85px]">Prioridad</th>
-                  <th className="py-2.5 px-3 w-[125px]">Estado</th>
-                  <th className="py-2.5 px-3 w-[110px]">SLA</th>
-                  <th className="py-2.5 px-3 w-[95px]">Fecha</th>
-                  <th className="py-2.5 px-3 text-right w-[185px]">Acciones</th>
+                  {visibleCols.codigo_externo && <th className="py-2.5 px-3 w-[110px]">OT Cliente</th>}
+                  {visibleCols.titulo && <th className="py-2.5 px-3">Servicio / Equipo</th>}
+                  {visibleCols.cliente && <th className="py-2.5 px-3 w-[150px]">Cliente</th>}
+                  {visibleCols.tecnico && <th className="py-2.5 px-3 w-[130px]">Técnico</th>}
+                  {visibleCols.prioridad && <th className="py-2.5 px-3 w-[85px]">Prioridad</th>}
+                  {visibleCols.estado && <th className="py-2.5 px-3 w-[130px]">Estado</th>}
+                  {visibleCols.sla && <th className="py-2.5 px-3 w-[110px]">SLA</th>}
+                  {visibleCols.fecha && <th className="py-2.5 px-3 w-[95px]">Fecha</th>}
+                  {visibleCols.acciones && <th className="py-2.5 px-3 text-right w-[90px]">Acciones</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -905,54 +1002,88 @@ export default function OrdenesPage() {
                   const prioColor = PRIORIDAD_COLORS[ot.prioridad];
                   const stateColor = ESTADO_COLORS[ot.estado];
                   const sla = evaluarSlaOT(ot, { empresaSla: slaConfig });
-                  const canAssign = !ESTADOS_NO_ASIGNABLES.includes(ot.estado);
                   return (
                     <tr key={ot.id} className="hover:bg-zinc-50/60 transition-colors">
-                      <td className="py-2.5 px-3 font-mono text-[11px] whitespace-nowrap">
+                      <td className="py-2.5 px-3 font-mono text-xs whitespace-nowrap">
                         <Link
                           href={isTecnico ? `/tecnico/ordenes/${ot.id}` : `/ordenes/${ot.id}`}
-                          className="font-semibold text-zinc-900 hover:text-teal-700 hover:underline transition-colors"
+                          className="font-bold text-zinc-950 hover:text-teal-700 hover:underline transition-colors"
                           title={`Ver detalle de orden ${ot.codigo_interno}`}
                         >
                           {ot.codigo_interno}
                         </Link>
                       </td>
-                      <td className="py-2.5 px-3 text-zinc-800 font-medium max-w-[260px] truncate" title={ot.titulo}>
-                        {ot.titulo}
-                      </td>
-                      <td className="py-2.5 px-3 text-zinc-600 font-medium max-w-[150px] truncate" title={ot.cliente?.nombre}>
-                        {ot.cliente?.id ? (
-                          <Link
-                            href={`/clientes/${ot.cliente.id}`}
-                            className="hover:underline hover:text-zinc-950 truncate block"
-                          >
-                            {ot.cliente.nombre}
-                          </Link>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-zinc-600 max-w-[130px] truncate" title={ot.tecnico_asignado?.nombre || 'Sin asignar'}>
-                        {ot.tecnico_asignado?.nombre || (
-                          <span className="text-zinc-400 italic">Sin asignar</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <Badge bg={prioColor.bg} text={prioColor.text} border={prioColor.border} className="capitalize text-[10px]">
-                          {PRIORIDAD_LABELS[ot.prioridad]}
-                        </Badge>
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <Badge
-                          bg={stateColor.bg}
-                          text={stateColor.text}
-                          border={stateColor.border}
-                          dot={stateColor.dot}
-                          className="text-[10px]"
-                        >
-                          {ESTADO_LABELS[ot.estado]}
-                        </Badge>
-                      </td>
+                      {visibleCols.codigo_externo && (
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-600 whitespace-nowrap">
+                          {ot.codigo_externo || <span className="text-zinc-300">—</span>}
+                        </td>
+                      )}
+                      {visibleCols.titulo && (
+                        <td className="py-2.5 px-3 text-zinc-800 font-medium max-w-[260px] truncate" title={ot.titulo}>
+                          {ot.titulo}
+                        </td>
+                      )}
+                      {visibleCols.cliente && (
+                        <td className="py-2.5 px-3 text-zinc-600 font-medium max-w-[150px] truncate" title={ot.cliente?.nombre}>
+                          {ot.cliente?.id ? (
+                            <Link
+                              href={`/clientes/${ot.cliente.id}`}
+                              className="hover:underline hover:text-zinc-950 truncate block"
+                            >
+                              {ot.cliente.nombre}
+                            </Link>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      )}
+                      {visibleCols.tecnico && (
+                        <td className="py-2.5 px-3 text-zinc-600 max-w-[130px] truncate" title={ot.tecnico_asignado?.nombre || 'Sin asignar'}>
+                          {ot.tecnico_asignado?.nombre || (
+                            <span className="text-zinc-400 italic">Sin asignar</span>
+                          )}
+                        </td>
+                      )}
+                      {visibleCols.prioridad && (
+                        <td className="py-2.5 px-3">
+                          <Badge bg={prioColor.bg} text={prioColor.text} border={prioColor.border} className="capitalize text-[10px]">
+                            {PRIORIDAD_LABELS[ot.prioridad]}
+                          </Badge>
+                        </td>
+                      )}
+                      {visibleCols.estado && (
+                        <td className="py-2.5 px-3">
+                          {isOperator ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTransicion({ id: ot.id, estado: ot.estado })}
+                              className="cursor-pointer rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 hover:opacity-85 transition-opacity"
+                              title="Clic para cambiar estado"
+                            >
+                              <Badge
+                                bg={stateColor.bg}
+                                text={stateColor.text}
+                                border={stateColor.border}
+                                dot={stateColor.dot}
+                                className="text-[10px]"
+                              >
+                                {ESTADO_LABELS[ot.estado]}
+                              </Badge>
+                            </button>
+                          ) : (
+                            <Badge
+                              bg={stateColor.bg}
+                              text={stateColor.text}
+                              border={stateColor.border}
+                              dot={stateColor.dot}
+                              className="text-[10px]"
+                            >
+                              {ESTADO_LABELS[ot.estado]}
+                            </Badge>
+                          )}
+                        </td>
+                      )}
+                      {visibleCols.sla && (
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         {!sla ? (
                           <span className="text-[11px] text-zinc-400">—</span>
@@ -993,52 +1124,32 @@ export default function OrdenesPage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-zinc-500 font-mono text-[11px] whitespace-nowrap tabular-nums">
-                        {ot.fecha_programada
-                          ? ot.fecha_programada.substring(0, 10).split('-').reverse().join('/')
-                          : '—'}
-                      </td>
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                        {isOperator ? (
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedTransicion({ id: ot.id, estado: ot.estado })}
-                              className="text-[11px] font-medium text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-1 rounded-md transition-colors cursor-pointer"
-                              title="Cambiar estado de la orden"
-                            >
-                              Estado
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedNotas({ id: ot.id, codigoInterno: ot.codigo_interno, titulo: ot.titulo })}
-                              className="text-[11px] font-medium text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-1 rounded-md transition-colors cursor-pointer"
-                              title="Bitácora y detalles de trabajo"
-                            >
-                              Notas
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSelectedEditar(ot)}
-                              className="text-[11px] font-medium text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2 py-1 rounded-md transition-colors cursor-pointer"
-                              title="Editar orden"
-                            >
-                              Editar
-                            </button>
-                            {canAssign && (
+                      )}
+                      {visibleCols.fecha && (
+                        <td className="py-2.5 px-3 text-zinc-500 font-mono text-[11px] whitespace-nowrap tabular-nums">
+                          {ot.fecha_programada
+                            ? ot.fecha_programada.substring(0, 10).split('-').reverse().join('/')
+                            : '—'}
+                        </td>
+                      )}
+                      {visibleCols.acciones && (
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          {isOperator ? (
+                            <div className="inline-flex items-center justify-end gap-1">
                               <button
                                 type="button"
-                                onClick={() => setSelectedAsignar({ id: ot.id, empresaId: ot.empresa_id })}
-                                className="text-[11px] font-semibold bg-teal-600 hover:bg-teal-700 text-white px-2 py-1 rounded-md transition-colors cursor-pointer"
+                                onClick={() => setSelectedEditar(ot)}
+                                className="text-[11px] font-medium text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+                                title="Editar orden"
                               >
-                                Asignar
+                                Editar
                               </button>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-zinc-400">—</span>
-                        )}
-                      </td>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-zinc-400">—</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -1090,9 +1201,22 @@ export default function OrdenesPage() {
                       <Badge bg={prioColor.bg} text={prioColor.text} border={prioColor.border} className="text-[10px]">
                         {PRIORIDAD_LABELS[ot.prioridad]}
                       </Badge>
-                      <Badge bg={stateColor.bg} text={stateColor.text} border={stateColor.border} className="text-[10px]">
-                        {ESTADO_LABELS[ot.estado]}
-                      </Badge>
+                      {isOperator ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTransicion({ id: ot.id, estado: ot.estado })}
+                          className="cursor-pointer rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                          title="Clic para cambiar estado"
+                        >
+                          <Badge bg={stateColor.bg} text={stateColor.text} border={stateColor.border} className="text-[10px]">
+                            {ESTADO_LABELS[ot.estado]}
+                          </Badge>
+                        </button>
+                      ) : (
+                        <Badge bg={stateColor.bg} text={stateColor.text} border={stateColor.border} className="text-[10px]">
+                          {ESTADO_LABELS[ot.estado]}
+                        </Badge>
+                      )}
                     </div>
                   </div>
                   <div className="min-w-0">
@@ -1112,23 +1236,11 @@ export default function OrdenesPage() {
                   {isOperator && (
                     <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-zinc-100">
                       <button
-                        onClick={() => setSelectedNotas({ id: ot.id, codigoInterno: ot.codigo_interno, titulo: ot.titulo })}
-                        className="text-xs font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2.5 py-1 rounded transition-colors cursor-pointer"
-                        title="Bitácora y detalles de trabajo"
-                      >
-                        Notas
-                      </button>
-                      <button
+                        type="button"
                         onClick={() => setSelectedEditar(ot)}
                         className="text-xs font-semibold text-zinc-700 hover:text-zinc-950 border border-zinc-200 hover:bg-zinc-50 px-2.5 py-1 rounded transition-colors cursor-pointer"
                       >
                         Editar
-                      </button>
-                      <button
-                        onClick={() => setSelectedAsignar({ id: ot.id, empresaId: ot.empresa_id })}
-                        className="text-xs font-semibold bg-teal-600 hover:bg-teal-700 text-white px-2.5 py-1 rounded transition-colors cursor-pointer"
-                      >
-                        Asignar
                       </button>
                     </div>
                   )}
@@ -1270,6 +1382,17 @@ export default function OrdenesPage() {
               </div>
             </div>
 
+            <div>
+              <label className="block font-semibold text-zinc-700 mb-1">Descripción / Alcance</label>
+              <textarea
+                rows={3}
+                value={crearDescripcion}
+                onChange={(e) => setCrearDescripcion(e.target.value)}
+                placeholder="Detalle del requerimiento técnico..."
+                className="w-full border border-zinc-200 rounded-lg p-2.5 bg-white text-zinc-800 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-950 font-medium"
+              />
+            </div>
+
             {plantillasDisponibles.length > 0 && (
               <div>
                 <label className="block font-semibold text-zinc-700 mb-1">Plantillas Técnicas de Protocolo</label>
@@ -1303,12 +1426,9 @@ export default function OrdenesPage() {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="font-semibold text-zinc-700 text-xs flex items-center gap-1.5">
-                    <svg className="w-3.5 h-3.5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                    </svg>
                     <span>Protocolos de Seguridad Requeridos</span>
                   </label>
-                  <span className="text-[10px] text-zinc-400">Seleccione según el riesgo del trabajo</span>
+                  <span className="text-[10px] text-zinc-500">Seleccione según el riesgo del trabajo</span>
                 </div>
                 <div className="max-h-36 overflow-y-auto border border-amber-200/80 rounded-xl p-2.5 space-y-2 bg-amber-50/20">
                   {plantillasSeguridadDisponibles.map((ps) => {
@@ -1351,17 +1471,6 @@ export default function OrdenesPage() {
                 </div>
               </div>
             )}
-
-            <div>
-              <label className="block font-semibold text-zinc-700 mb-1">Descripción / Alcance</label>
-              <textarea
-                rows={2}
-                value={crearDescripcion}
-                onChange={(e) => setCrearDescripcion(e.target.value)}
-                placeholder="Detalle del requerimiento técnico..."
-                className="w-full border border-zinc-200 rounded-lg p-2.5 bg-white text-zinc-800 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-950 font-medium"
-              />
-            </div>
 
             <div className="flex gap-2.5 pt-2 border-t border-zinc-100">
               <button

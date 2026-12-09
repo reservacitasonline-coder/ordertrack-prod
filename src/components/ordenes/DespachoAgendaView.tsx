@@ -179,23 +179,60 @@ export const DespachoAgendaView: React.FC<DespachoAgendaViewProps> = ({
             {rangeLabel}
           </span>
         </div>
-
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
-          {canEdit && onDropSchedule && (
-            <span className="text-teal-700 font-medium">
-              Arrastra tarjetas entre técnicos y días para reprogramar
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-amber-500" />
-            Sobrecarga (&ge; 3 OTs/día)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-red-500" />
-            SLA vencido
-          </span>
-        </div>
       </Card>
+
+      {/* Unscheduled Active Orders Backlog (Priority: top) */}
+      {unscheduledActive.length > 0 && (
+        <Card className="p-4 flex flex-col gap-3 border-amber-200 bg-amber-50/30">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-xs font-bold text-zinc-950">
+                Órdenes activas sin fecha programada ({unscheduledActive.length})
+              </h3>
+              <p className="text-[11px] text-zinc-600 mt-0.5">
+                Asigne una fecha y técnico para incorporarlas a la agenda semanal.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {unscheduledActive.slice(0, 9).map((ot) => {
+              const pr = PRIORIDAD_COLORS[ot.prioridad];
+              return (
+                <div
+                  key={ot.id}
+                  draggable={Boolean(canEdit && onDropSchedule)}
+                  onDragStart={(e) => handleDragStart(e, ot)}
+                  onDragEnd={handleDragEnd}
+                  className={`p-3 rounded-xl border border-zinc-200/80 bg-white flex items-center justify-between gap-3 ${
+                    canEdit && onDropSchedule ? 'cursor-grab active:cursor-grabbing hover:border-teal-400' : ''
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <Link
+                        href={`/ordenes/${ot.id}`}
+                        className="text-xs font-mono font-bold text-zinc-950 hover:text-teal-700 hover:underline"
+                      >
+                        {ot.codigo_interno}
+                      </Link>
+                      <Badge bg={pr.bg} text={pr.text} border={pr.border} className="text-[10px]">
+                        {PRIORIDAD_LABELS[ot.prioridad]}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-zinc-700 truncate mt-0.5">{ot.titulo}</p>
+                    <p className="text-[11px] text-zinc-500 truncate">{ot.cliente?.nombre}</p>
+                  </div>
+                  {canEdit && (
+                    <Button variant="secondary" size="sm" onClick={() => onEdit(ot)}>
+                      Programar
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
 
       {/* Weekly Technician Dispatch Grid */}
       <Card className="p-0 overflow-hidden">
@@ -378,59 +415,6 @@ export const DespachoAgendaView: React.FC<DespachoAgendaViewProps> = ({
           </table>
         </div>
       </Card>
-
-      {/* Unscheduled Active Orders Backlog */}
-      {unscheduledActive.length > 0 && (
-        <Card className="p-4 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-xs font-semibold text-zinc-900">
-                Órdenes activas sin fecha programada ({unscheduledActive.length})
-              </h3>
-              <p className="text-[11px] text-zinc-500 mt-0.5">
-                Asigne una fecha y técnico para incorporarlas a la agenda semanal.
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {unscheduledActive.slice(0, 9).map((ot) => {
-              const pr = PRIORIDAD_COLORS[ot.prioridad];
-              return (
-                <div
-                  key={ot.id}
-                  draggable={Boolean(canEdit && onDropSchedule)}
-                  onDragStart={(e) => handleDragStart(e, ot)}
-                  onDragEnd={handleDragEnd}
-                  className={`p-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50 flex items-center justify-between gap-3 ${
-                    canEdit && onDropSchedule ? 'cursor-grab active:cursor-grabbing hover:border-teal-400' : ''
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <Link
-                        href={`/ordenes/${ot.id}`}
-                        className="text-xs font-mono font-semibold text-zinc-900 hover:text-teal-700 hover:underline"
-                      >
-                        {ot.codigo_interno}
-                      </Link>
-                      <Badge bg={pr.bg} text={pr.text} border={pr.border} className="text-[10px]">
-                        {PRIORIDAD_LABELS[ot.prioridad]}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-zinc-700 truncate mt-0.5">{ot.titulo}</p>
-                    <p className="text-[11px] text-zinc-500 truncate">{ot.cliente?.nombre}</p>
-                  </div>
-                  {canEdit && (
-                    <Button variant="secondary" size="sm" onClick={() => onEdit(ot)}>
-                      Programar
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </Card>
-      )}
     </div>
   );
 };

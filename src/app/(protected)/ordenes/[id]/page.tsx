@@ -118,6 +118,7 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
   const [isInformeOpen, setIsInformeOpen] = useState(false);
   const [isEditarOpen, setIsEditarOpen] = useState(false);
   const [reabriendo, setReabriendo] = useState(false);
+  const [expandedEventIds, setExpandedEventIds] = useState<Record<number, boolean>>({});
   const [empresaInfo, setEmpresaInfo] = useState<{ nombre: string; ruc: string } | null>(null);
 
   const fetchAllOTDetails = useCallback(async () => {
@@ -433,10 +434,17 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
           <Card className="flex flex-col gap-4">
             <div className="flex justify-between items-start gap-4">
               <div>
-                <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide">
-                  Código Interno: {ot.codigo_interno}
-                </span>
-                <h1 className="text-lg font-bold text-zinc-950 mt-1">{ot.titulo}</h1>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-zinc-950 font-mono tracking-tight">
+                    Código Interno: {ot.codigo_interno}
+                  </span>
+                  {ot.codigo_externo && (
+                    <span className="text-xs font-semibold font-mono text-zinc-700 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded-md">
+                      OT Cliente: {ot.codigo_externo}
+                    </span>
+                  )}
+                </div>
+                <h1 className="text-lg font-bold text-zinc-950 mt-1.5">{ot.titulo}</h1>
               </div>
               <div className="flex flex-col items-end gap-1.5 shrink-0">
                 <Badge bg={prioColor.bg} text={prioColor.text} border={prioColor.border} className="capitalize">
@@ -450,15 +458,17 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
 
             <div className="border-t border-zinc-100 pt-4 grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
               <div>
-                <span className="font-semibold text-zinc-400 block mb-1">Cliente Contratante</span>
-                <span className="text-zinc-800 font-medium">{ot.cliente.nombre}</span>
+                <span className="font-semibold text-zinc-600 block mb-1">Cliente Contratante</span>
+                <span className="text-zinc-900 font-medium">{ot.cliente.nombre}</span>
               </div>
+              {user?.rol !== 'operador' && (
+                <div>
+                  <span className="font-semibold text-zinc-600 block mb-1">RUC Cliente</span>
+                  <span className="text-zinc-900 font-medium">{ot.cliente.ruc}</span>
+                </div>
+              )}
               <div>
-                <span className="font-semibold text-zinc-400 block mb-1">RUC Cliente</span>
-                <span className="text-zinc-800 font-medium">{ot.cliente.ruc}</span>
-              </div>
-              <div>
-                <span className="font-semibold text-zinc-400 block mb-1">Tipo de Orden (Plantilla)</span>
+                <span className="font-semibold text-zinc-600 block mb-1">Tipo de Orden</span>
                 <span className="text-teal-800 font-semibold inline-flex items-center gap-1 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md text-[11px]">
                   {ot.plantillas && ot.plantillas.length > 0 ? ot.plantillas.map(p => p.titulo).join(', ') : (ot.plantilla?.titulo || 'Mantto General')}
                 </span>
@@ -466,18 +476,18 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               {/* Canal de Ingesta oculto en v1.0: no hay canales de ingesta reales. */}
               {ot.codigo_externo && (
                 <div>
-                  <span className="font-semibold text-zinc-400 block mb-1">Código del Cliente</span>
-                  <span className="text-zinc-800 font-medium">{ot.codigo_externo}</span>
+                  <span className="font-semibold text-zinc-600 block mb-1">Código del Cliente</span>
+                  <span className="text-zinc-900 font-medium font-mono">{ot.codigo_externo}</span>
                 </div>
               )}
               {ot.prioridad_origen && (
                 <div>
-                  <span className="font-semibold text-zinc-400 block mb-1">Prioridad Original</span>
-                  <span className="text-zinc-800 font-medium uppercase">{ot.prioridad_origen}</span>
+                  <span className="font-semibold text-zinc-600 block mb-1">Prioridad Original</span>
+                  <span className="text-zinc-900 font-medium uppercase">{ot.prioridad_origen}</span>
                 </div>
               )}
               <div>
-                <span className="font-semibold text-zinc-400 block mb-1">Técnico Asignado</span>
+                <span className="font-semibold text-zinc-600 block mb-1">Técnico Asignado</span>
                 <span className="font-semibold text-teal-700">
                   {ot.tecnico_asignado ? ot.tecnico_asignado.nombre : 'Sin Técnico Asignado'}
                 </span>
@@ -486,8 +496,8 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
 
             {ot.descripcion && (
               <div className="border-t border-zinc-100 pt-4 flex flex-col gap-1.5">
-                <span className="text-xs font-semibold text-zinc-400">Descripción del Trabajo / Comentario</span>
-                <p className="text-xs text-zinc-700 leading-relaxed whitespace-pre-wrap bg-zinc-50 border border-zinc-100 p-3 rounded-lg">
+                <span className="text-xs font-semibold text-zinc-600">Descripción del Trabajo / Comentario</span>
+                <p className="text-xs text-zinc-800 leading-relaxed whitespace-pre-wrap bg-zinc-50 border border-zinc-100 p-3 rounded-lg">
                   {ot.descripcion}
                 </p>
               </div>
@@ -518,28 +528,6 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                     >
                       {p.titulo}
                       <span className="text-[10px] opacity-70 tabular-nums">({p.tiempo_estimado_minutos} min)</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Plantillas de Seguridad Asociadas */}
-            {ot.plantillas_seguridad && ot.plantillas_seguridad.length > 0 && (
-              <div className="border-t border-zinc-100 pt-3 flex flex-col gap-2">
-                <span className="text-xs font-semibold text-zinc-500">
-                  Protocolos de Seguridad Requeridos ({ot.plantillas_seguridad.length})
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {ot.plantillas_seguridad.map((ps) => (
-                    <span
-                      key={ps.id}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200"
-                    >
-                      <span>{ps.titulo}</span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-200/60 text-amber-900 uppercase">
-                        {ps.categoria}
-                      </span>
                     </span>
                   ))}
                 </div>
@@ -933,6 +921,30 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               )}
             </div>
           </Card>
+
+          {/* Protocolos de Seguridad Requeridos (al final, debajo de Bitácora) */}
+          {ot.plantillas_seguridad && ot.plantillas_seguridad.length > 0 && (
+            <Card className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-zinc-900">
+                  Protocolos de Seguridad Requeridos ({ot.plantillas_seguridad.length})
+                </h3>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {ot.plantillas_seguridad.map((ps) => (
+                  <span
+                    key={ps.id}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200"
+                  >
+                    <span>{ps.titulo}</span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/60 text-amber-900 uppercase">
+                      {ps.categoria}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
 
         {/* Right Column: Files & Timeline */}
@@ -1020,38 +1032,81 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
                   Sin eventos registrados.
                 </span>
               ) : (
-                eventos.map((ev) => (
+                eventos.map((ev) => {
+                  const showFullTime = Boolean(expandedEventIds[ev.id]);
+                  return (
                   <div key={ev.id} className="relative text-xs leading-relaxed">
                     {/* Circle marker */}
                     <span className="absolute -left-[21px] top-1.5 w-2 h-2 rounded-full bg-zinc-300 border border-white" />
                     
-                    <div className="flex justify-between items-center text-[10px] text-zinc-400 mb-0.5">
-                      <span className="font-semibold text-zinc-500">
+                    <div className="flex justify-between items-center text-[11px] text-zinc-500 mb-0.5 gap-2">
+                      <span className="font-semibold text-zinc-700">
                         {ev.usuario?.nombre || 'Sistema'}
                       </span>
-                      <span>
-                        {new Date(ev.created_at).toLocaleDateString('es-ES', {
-                          day: '2-digit',
-                          month: '2-digit',
-                        })}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedEventIds((prev) => ({ ...prev, [ev.id]: !prev[ev.id] }))
+                        }
+                        title="Clic para ver fecha y hora exacta"
+                        className="font-mono text-[11px] text-zinc-500 hover:text-teal-700 hover:underline cursor-pointer tabular-nums shrink-0"
+                      >
+                        {showFullTime
+                          ? new Date(ev.created_at).toLocaleString('es-PE', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: true,
+                            })
+                          : new Date(ev.created_at).toLocaleDateString('es-PE', {
+                              day: '2-digit',
+                              month: '2-digit',
+                            })}
+                      </button>
                     </div>
                     <p className="text-zinc-800">
                       Estado: <span className="font-semibold">{ESTADO_LABELS[ev.estado_nuevo]}</span>
                       {ev.estado_anterior && (
-                        <span className="text-zinc-400 text-[10px]"> (antes: {ESTADO_LABELS[ev.estado_anterior]})</span>
+                        <span className="text-zinc-500 text-[11px]"> (antes: {ESTADO_LABELS[ev.estado_anterior]})</span>
                       )}
                     </p>
                     {ev.comentario && (
-                      <p className="text-[11px] text-zinc-500 italic mt-0.5">
+                      <p className="text-[11px] text-zinc-600 italic mt-0.5">
                         &ldquo;{ev.comentario}&rdquo;
                       </p>
                     )}
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
           </Card>
+
+          {/* Protocolos de Seguridad Requeridos (al final, debajo de Bitácora) */}
+          {ot.plantillas_seguridad && ot.plantillas_seguridad.length > 0 && (
+            <Card className="flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-zinc-900">
+                  Protocolos de Seguridad Requeridos ({ot.plantillas_seguridad.length})
+                </h3>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {ot.plantillas_seguridad.map((ps) => (
+                  <span
+                    key={ps.id}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-900 border border-amber-200"
+                  >
+                    <span>{ps.titulo}</span>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/60 text-amber-900 uppercase">
+                      {ps.categoria}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
 
       </div>
