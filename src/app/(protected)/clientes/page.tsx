@@ -97,6 +97,20 @@ export default function ClientesPage() {
   };
 
   const isAdmin = user?.rol === 'admin' || user?.rol === 'superadmin';
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroEstado, setFiltroEstado] = useState<'todos' | 'activos' | 'inactivos'>('todos');
+
+  const clientesFiltrados = clientes.filter((c) => {
+    if (filtroEstado === 'activos' && !c.activo) return false;
+    if (filtroEstado === 'inactivos' && c.activo) return false;
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.nombre.toLowerCase().includes(q) ||
+      (c.ruc || '').toLowerCase().includes(q) ||
+      (c.email || '').toLowerCase().includes(q)
+    );
+  });
 
   if (loading) {
     return (
@@ -131,15 +145,43 @@ export default function ClientesPage() {
         )}
       </div>
 
+      {/* Buscador y filtro */}
+      {clientes.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar cliente por nombre, RUC o correo..."
+            className="flex-1 min-w-[220px] max-w-md h-10 px-3.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+          />
+          <select
+            value={filtroEstado}
+            onChange={(e) => setFiltroEstado(e.target.value as 'todos' | 'activos' | 'inactivos')}
+            aria-label="Filtrar clientes por estado"
+            className="h-10 px-3 text-xs font-medium text-zinc-800 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
+          >
+            <option value="todos">Todos ({clientes.length})</option>
+            <option value="activos">Activos</option>
+            <option value="inactivos">Inactivos</option>
+          </select>
+        </div>
+      )}
+
       {/* Grid listing */}
       {clientes.length === 0 ? (
         <EmptyState
           title="Sin Clientes Registrados"
           description="Aún no se han registrado clientes para su empresa contratista."
         />
+      ) : clientesFiltrados.length === 0 ? (
+        <EmptyState
+          title="Sin coincidencias"
+          description="No se encontraron clientes con los filtros aplicados."
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {clientes.map((c) => (
+          {clientesFiltrados.map((c) => (
             <Card key={c.id} className="flex flex-col justify-between gap-4">
               <div className="flex flex-col gap-1.5">
                 <div className="flex justify-between items-start gap-3">

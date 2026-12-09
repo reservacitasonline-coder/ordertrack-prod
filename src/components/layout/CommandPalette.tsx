@@ -79,7 +79,7 @@ export const CommandPalette: React.FC = () => {
         );
       } else {
         reqs.push(
-          apiFetch<{ items?: OrdenTrabajo[] } | OrdenTrabajo[]>('/ordenes?page_size=40')
+          apiFetch<{ items?: OrdenTrabajo[] } | OrdenTrabajo[]>('/ordenes?page_size=200')
             .then((res) => {
               if (!active) return;
               setOrdenes(Array.isArray(res) ? res : res.items || []);
@@ -122,7 +122,7 @@ export const CommandPalette: React.FC = () => {
     }
     const items: CommandItem[] = [
       { id: 'nav-dash', group: 'Navegación', label: 'Dashboard Ejecutivo', subtitle: 'Indicadores, SLA y carga operativa', href: '/dashboard' },
-      { id: 'nav-ot', group: 'Navegación', label: 'Órdenes de Trabajo', subtitle: 'Tabla, Kanban y Agenda de despacho', href: '/ordenes' },
+      { id: 'nav-ot', group: 'Navegación', label: 'Órdenes de Trabajo', subtitle: 'Lista y Agenda de despacho', href: '/ordenes' },
       { id: 'nav-cli', group: 'Navegación', label: 'Clientes y Contratos', subtitle: 'Cartera, SLAs y prioridades', href: '/clientes' },
       { id: 'nav-eq', group: 'Navegación', label: 'Equipos y Activos', subtitle: 'Inventario técnico por cliente', href: '/equipos' },
       { id: 'nav-pl', group: 'Navegación', label: 'Plantillas y Seguridad', subtitle: 'Checklists técnicos y protocolos', href: '/plantillas' },

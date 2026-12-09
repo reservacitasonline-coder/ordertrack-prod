@@ -82,6 +82,8 @@ export const BottomNav: React.FC = () => {
   );
 
   if (!user) return null;
+  // Ocultar BottomNav durante la ejecución de una OT en campo para liberar espacio táctil y evitar barras apiladas
+  if (pathname.startsWith('/tecnico/ordenes/')) return null;
 
   // Secondary destinations accessible from the "Más" sheet
   const secondaryItems: { category: string; items: NavItemConfig[] }[] = [];
@@ -105,7 +107,9 @@ export const BottomNav: React.FC = () => {
         {
           href: '/repuestos',
           label: 'Catálogo de Repuestos',
-          description: 'Inventario maestro de piezas, códigos y precios',
+          description: user.rol === 'operador'
+            ? 'Inventario maestro de piezas, códigos y unidades'
+            : 'Inventario maestro de piezas, códigos y precios',
           icon: (
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
@@ -304,47 +308,95 @@ export const BottomNav: React.FC = () => {
           ) : (
             /* ROL: ADMIN & OPERADOR (COORDINADOR) */
             <>
-              {/* 1. Dashboard / Inicio */}
-              <Link
-                href="/dashboard"
-                className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 transition-all duration-200 active:scale-95 ${
-                  isActive('/dashboard') ? 'text-teal-600 font-bold' : 'text-zinc-500 hover:text-zinc-900'
-                }`}
-              >
-                <div
-                  className={`p-1.5 rounded-xl transition-all duration-300 ${
-                    isActive('/dashboard')
-                      ? 'bg-teal-50 text-teal-600 shadow-[0_0_12px_rgba(13,148,136,0.3)] ring-1 ring-teal-200'
-                      : ''
-                  }`}
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4zM14 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2v-4z" />
-                  </svg>
-                </div>
-                <span className="text-[10.5px] tracking-tight font-medium">Dashboard</span>
-              </Link>
+              {user.rol === 'operador' ? (
+                <>
+                  {/* 1. Órdenes (Principal para Operador) */}
+                  <Link
+                    href="/ordenes"
+                    className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 transition-all duration-200 active:scale-95 ${
+                      isActive('/ordenes') ? 'text-teal-600 font-bold' : 'text-zinc-500 hover:text-zinc-900'
+                    }`}
+                  >
+                    <div
+                      className={`p-1.5 rounded-xl transition-all duration-300 ${
+                        isActive('/ordenes')
+                          ? 'bg-teal-50 text-teal-600 shadow-[0_0_12px_rgba(13,148,136,0.3)] ring-1 ring-teal-200'
+                          : ''
+                      }`}
+                    >
+                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                      </svg>
+                    </div>
+                    <span className="text-[11px] tracking-tight font-medium">Órdenes</span>
+                  </Link>
 
-              {/* 2. Órdenes */}
-              <Link
-                href="/ordenes"
-                className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 transition-all duration-200 active:scale-95 ${
-                  isActive('/ordenes') ? 'text-teal-600 font-bold' : 'text-zinc-500 hover:text-zinc-900'
-                }`}
-              >
-                <div
-                  className={`p-1.5 rounded-xl transition-all duration-300 ${
-                    isActive('/ordenes')
-                      ? 'bg-teal-50 text-teal-600 shadow-[0_0_12px_rgba(13,148,136,0.3)] ring-1 ring-teal-200'
-                      : ''
-                  }`}
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-                  </svg>
-                </div>
-                <span className="text-[10.5px] tracking-tight font-medium">Órdenes</span>
-              </Link>
+                  {/* 2. Métricas (Secundario para Operador) */}
+                  <Link
+                    href="/dashboard"
+                    className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 transition-all duration-200 active:scale-95 ${
+                      isActive('/dashboard') ? 'text-teal-600 font-bold' : 'text-zinc-500 hover:text-zinc-900'
+                    }`}
+                  >
+                    <div
+                      className={`p-1.5 rounded-xl transition-all duration-300 ${
+                        isActive('/dashboard')
+                          ? 'bg-teal-50 text-teal-600 shadow-[0_0_12px_rgba(13,148,136,0.3)] ring-1 ring-teal-200'
+                          : ''
+                      }`}
+                    >
+                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4zM14 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2v-4z" />
+                      </svg>
+                    </div>
+                    <span className="text-[11px] tracking-tight font-medium">Métricas</span>
+                  </Link>
+                </>
+              ) : (
+                <>
+                  {/* 1. Dashboard / Inicio */}
+                  <Link
+                    href="/dashboard"
+                    className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 transition-all duration-200 active:scale-95 ${
+                      isActive('/dashboard') ? 'text-teal-600 font-bold' : 'text-zinc-500 hover:text-zinc-900'
+                    }`}
+                  >
+                    <div
+                      className={`p-1.5 rounded-xl transition-all duration-300 ${
+                        isActive('/dashboard')
+                          ? 'bg-teal-50 text-teal-600 shadow-[0_0_12px_rgba(13,148,136,0.3)] ring-1 ring-teal-200'
+                          : ''
+                      }`}
+                    >
+                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4zM14 16a2 2 0 012-2h2a2 2 0 012 2v4a2 2 0 01-2 2h-2a2 2 0 01-2-2v-4z" />
+                      </svg>
+                    </div>
+                    <span className="text-[11px] tracking-tight font-medium">Dashboard</span>
+                  </Link>
+
+                  {/* 2. Órdenes */}
+                  <Link
+                    href="/ordenes"
+                    className={`flex flex-col items-center justify-center gap-1 flex-1 py-1 transition-all duration-200 active:scale-95 ${
+                      isActive('/ordenes') ? 'text-teal-600 font-bold' : 'text-zinc-500 hover:text-zinc-900'
+                    }`}
+                  >
+                    <div
+                      className={`p-1.5 rounded-xl transition-all duration-300 ${
+                        isActive('/ordenes')
+                          ? 'bg-teal-50 text-teal-600 shadow-[0_0_12px_rgba(13,148,136,0.3)] ring-1 ring-teal-200'
+                          : ''
+                      }`}
+                    >
+                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                      </svg>
+                    </div>
+                    <span className="text-[11px] tracking-tight font-medium">Órdenes</span>
+                  </Link>
+                </>
+              )}
 
               {/* 3. BOTÓN ACCIÓN PRIMARIA CENTRAL: CREAR OT */}
               <button

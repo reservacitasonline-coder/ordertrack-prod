@@ -28,7 +28,9 @@ function LoginForm() {
               ? '/empresas'
               : user.rol === 'tecnico'
                 ? '/tecnico'
-                : '/dashboard';
+                : user.rol === 'operador'
+                  ? '/ordenes'
+                  : '/dashboard';
           router.replace(dest);
         }
       })
@@ -60,7 +62,9 @@ function LoginForm() {
           ? '/empresas'
           : user?.rol === 'tecnico'
             ? '/tecnico'
-            : '/dashboard';
+            : user?.rol === 'operador'
+              ? '/ordenes'
+              : '/dashboard';
       router.replace(dest);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Credenciales inválidas. Verifique sus datos e intente nuevamente.');

@@ -18,6 +18,7 @@ export default function MobileServiceManagementPage() {
   const [horasLimite, setHorasLimite] = useState<number>(24);
   const [slaConfig, setSlaConfig] = useState<SlaConfig>(DEFAULT_SLA_CONFIG);
   const [tabFiltro, setTabFiltro] = useState<'activas' | 'cerradas' | 'todas'>('activas');
+  const [busqueda, setBusqueda] = useState<string>('');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const secondaryDateText = useMemo(() => {
@@ -77,22 +78,62 @@ export default function MobileServiceManagementPage() {
   );
 
   const ordenesMostradas = useMemo(() => {
-    if (tabFiltro === 'activas') return activas;
-    if (tabFiltro === 'cerradas') return cerradas;
-    return ordenes;
-  }, [tabFiltro, activas, cerradas, ordenes]);
+    const base = tabFiltro === 'activas' ? activas : tabFiltro === 'cerradas' ? cerradas : ordenes;
+    const q = busqueda.trim().toLowerCase();
+    const filtradas = q
+      ? base.filter(
+          (o) =>
+            o.codigo_interno.toLowerCase().includes(q) ||
+            o.titulo.toLowerCase().includes(q) ||
+            (o.cliente?.nombre || '').toLowerCase().includes(q)
+        )
+      : base;
+
+    // Orden natural por urgencia operativa: En curso primero -> SLA crítico/en riesgo -> hora programada
+    return [...filtradas].sort((a, b) => {
+      const aActive = a.estado === 'EN_EJECUCION' ? 0 : 1;
+      const bActive = b.estado === 'EN_EJECUCION' ? 0 : 1;
+      if (aActive !== bActive) return aActive - bActive;
+
+      const slaA = evaluarSlaOT(a, { empresaSla: slaConfig });
+      const slaB = evaluarSlaOT(b, { empresaSla: slaConfig });
+      const rankSla = (s: ReturnType<typeof evaluarSlaOT>) =>
+        !s ? 3 : s.estado === 'critical' ? 0 : s.estado === 'warning' ? 1 : 2;
+      const rA = rankSla(slaA);
+      const rB = rankSla(slaB);
+      if (rA !== rB) return rA - rB;
+
+      const dateA = a.fecha_programada ? new Date(a.fecha_programada).getTime() : Number.MAX_SAFE_INTEGER;
+      const dateB = b.fecha_programada ? new Date(b.fecha_programada).getTime() : Number.MAX_SAFE_INTEGER;
+      return dateA - dateB;
+    });
+  }, [tabFiltro, activas, cerradas, ordenes, busqueda, slaConfig]);
 
   return (
     <div className="w-full max-w-lg mx-auto min-h-[calc(100vh-8rem)] bg-white sm:border sm:border-zinc-200/80 sm:rounded-2xl sm:shadow-sm flex flex-col text-zinc-900 pb-6 overflow-hidden">
       {/* Header */}
-      <header className="bg-white border-b border-zinc-200/80 pt-5 px-4 pb-3.5 flex flex-col gap-2">
+      <header className="bg-white border-b border-zinc-200/80 pt-5 px-4 pb-3.5 flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-xl font-bold tracking-tight text-zinc-950">
             Mis Órdenes
           </h1>
-          <span className="text-[11px] font-semibold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/80 tabular-nums">
-            {ordenes.length} asignadas
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-semibold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/80 tabular-nums">
+              {ordenes.length} asignadas
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setNowMs(Date.now());
+                loadBandeja();
+              }}
+              disabled={loading}
+              aria-label="Actualizar bandeja de órdenes"
+              className="h-8 px-2.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-semibold text-zinc-700 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {loading ? 'Cargando...' : 'Actualizar'}
+            </button>
+          </div>
         </div>
 
         <div className="text-xs text-zinc-500 flex justify-between items-center">
@@ -101,6 +142,16 @@ export default function MobileServiceManagementPage() {
             Edición post-cierre: {horasLimite}h
           </span>
         </div>
+
+        {ordenes.length > 3 && (
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar por código OT, título o cliente..."
+            className="w-full h-10 px-3 text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-teal-500"
+          />
+        )}
       </header>
 
       {/* Filter Tabs */}

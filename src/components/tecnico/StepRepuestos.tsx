@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/Button';
 import type { RepuestoDisponible, RepuestoFaltanteLocal } from './types';
 
@@ -13,6 +13,7 @@ interface StepRepuestosProps {
   enviandoFaltantes: boolean;
   showValidationErrors: boolean;
   onQuantityChange: (materialId: number, delta: number, stockMax: number | null) => void;
+  onQuantitySet?: (materialId: number, qty: number, stockMax: number | null) => void;
   onToggleNoRepuestos: (val: boolean) => void;
   onOpenFaltanteModal: () => void;
   onRemoveFaltante: (idx: number) => void;
@@ -28,13 +29,21 @@ export const StepRepuestos: React.FC<StepRepuestosProps> = ({
   enviandoFaltantes,
   showValidationErrors,
   onQuantityChange,
+  onQuantitySet,
   onToggleNoRepuestos,
   onOpenFaltanteModal,
   onRemoveFaltante,
   onEnviarFaltantes,
 }) => {
+  const [busqueda, setBusqueda] = useState('');
   const totalSelected = Object.values(cantidades).reduce((acc, q) => acc + (Number(q) || 0), 0);
   const missingChoice = showValidationErrors && !noRepuestosUsed && totalSelected === 0;
+
+  const repuestosFiltrados = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return repuestosDisponibles;
+    return repuestosDisponibles.filter((r) => r.nombre.toLowerCase().includes(q));
+  }, [repuestosDisponibles, busqueda]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -76,45 +85,81 @@ export const StepRepuestos: React.FC<StepRepuestosProps> = ({
       </div>
 
       {!noRepuestosUsed && repuestosDisponibles.length > 0 && (
-        <div className="bg-white border border-zinc-200 rounded-2xl divide-y divide-zinc-100 overflow-hidden">
-          {repuestosDisponibles.map((rep) => {
-            const qty = cantidades[String(rep.material_id)] || 0;
-            const atLimit = rep.stock !== null && qty >= rep.stock;
-            return (
-              <div key={rep.material_id} className="p-3.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-zinc-900 truncate">{rep.nombre}</p>
-                  <p className="text-[11px] text-zinc-500 tabular-nums">
-                    Unidad: {rep.unidad}
-                    {rep.stock !== null ? ` · Disponible: ${rep.stock}` : ''}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={qty <= 0}
-                    onClick={() => onQuantityChange(rep.material_id, -1, rep.stock)}
-                    aria-label={`Disminuir cantidad de ${rep.nombre}`}
-                    className="w-9 h-9 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 disabled:opacity-40 text-zinc-800 font-bold cursor-pointer"
-                  >
-                    −
-                  </button>
-                  <span className="w-8 text-center text-xs font-bold tabular-nums text-zinc-900">
-                    {qty}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={atLimit}
-                    onClick={() => onQuantityChange(rep.material_id, 1, rep.stock)}
-                    aria-label={`Aumentar cantidad de ${rep.nombre}`}
-                    className="w-9 h-9 rounded-lg border border-teal-600 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white font-bold cursor-pointer"
-                  >
-                    +
-                  </button>
-                </div>
+        <div className="bg-white border border-zinc-200 rounded-2xl overflow-hidden">
+          {repuestosDisponibles.length > 6 && (
+            <div className="p-3 border-b border-zinc-100 bg-zinc-50/50">
+              <input
+                type="search"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar repuesto o material..."
+                className="w-full h-10 px-3 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+          )}
+          <div className="divide-y divide-zinc-100">
+            {repuestosFiltrados.length === 0 ? (
+              <div className="p-4 text-center text-xs text-zinc-500">
+                No se encontraron materiales para &ldquo;{busqueda}&rdquo;.
               </div>
-            );
-          })}
+            ) : (
+              repuestosFiltrados.map((rep) => {
+                const qty = cantidades[String(rep.material_id)] || 0;
+                const atLimit = rep.stock !== null && qty >= rep.stock;
+                return (
+                  <div key={rep.material_id} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-zinc-900 truncate">{rep.nombre}</p>
+                      <p className="text-[11px] text-zinc-500 tabular-nums">
+                        Unidad: {rep.unidad}
+                        {rep.stock !== null ? ` · Disponible: ${rep.stock}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={qty <= 0}
+                        onClick={() => onQuantityChange(rep.material_id, -1, rep.stock)}
+                        aria-label={`Disminuir cantidad de ${rep.nombre}`}
+                        className="w-11 h-11 rounded-xl border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 disabled:opacity-40 text-zinc-800 text-base font-bold cursor-pointer active:scale-95"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        max={rep.stock !== null ? rep.stock : undefined}
+                        step="any"
+                        aria-label={`Cantidad de ${rep.nombre}`}
+                        value={qty === 0 ? '' : qty}
+                        placeholder="0"
+                        onChange={(e) => {
+                          const parsed = parseFloat(e.target.value);
+                          const val = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+                          if (onQuantitySet) {
+                            onQuantitySet(rep.material_id, val, rep.stock);
+                          } else {
+                            onQuantityChange(rep.material_id, val - qty, rep.stock);
+                          }
+                        }}
+                        className="w-14 h-11 text-center text-xs font-bold tabular-nums text-zinc-900 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={atLimit}
+                        onClick={() => onQuantityChange(rep.material_id, 1, rep.stock)}
+                        aria-label={`Aumentar cantidad de ${rep.nombre}`}
+                        className="w-11 h-11 rounded-xl border border-teal-600 bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white text-base font-bold cursor-pointer active:scale-95"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       )}
 

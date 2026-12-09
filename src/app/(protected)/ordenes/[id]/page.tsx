@@ -103,7 +103,7 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
 
   // Notes action
   const [nuevaNota, setNuevaNota] = useState('');
-  const [notaInterna, setNotaInterna] = useState(true);
+  const [notaInterna, setNotaInterna] = useState(false);
   const [notaLoading, setNotaLoading] = useState(false);
   const [notaError, setNotaError] = useState<string | null>(null);
 
@@ -345,6 +345,85 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
           )}
         </div>
       </div>
+
+      {/* Bloque compacto de Validación de Cierre (Control de Calidad Operativo) */}
+      {isOperator && ['PRECIERRE', 'COMPLETADA', 'CERRADA'].includes(ot.estado) && (() => {
+        const segNoCumple = seguridadRespuestas.filter((s) => s.cumple === false).length;
+        const chkObservados = checklistRespuestas.filter((c) => c.valor_booleano === false).length;
+        const fotosCount =
+          checklistRespuestas.reduce(
+            (acc, c) => acc + (c.foto_antes ? 1 : 0) + (c.foto_despues ? 1 : 0) + (c.ruta_foto ? 1 : 0),
+            0
+          ) + (ot.firma_foto_evidencia ? 1 : 0);
+        const tieneFirma = Boolean(ot.firma_cliente);
+        const todoOk = segNoCumple === 0 && chkObservados === 0 && tieneFirma;
+
+        return (
+          <Card className={`p-4 border ${todoOk ? 'border-emerald-200 bg-emerald-50/30' : 'border-amber-200 bg-amber-50/30'}`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-900">
+                    Validación de Cierre Operativo
+                  </h2>
+                  <Badge
+                    bg={todoOk ? 'bg-emerald-100' : 'bg-amber-100'}
+                    text={todoOk ? 'text-emerald-800' : 'text-amber-900'}
+                    border={todoOk ? 'border-emerald-200' : 'border-amber-200'}
+                    className="text-[10px]"
+                  >
+                    {todoOk ? 'Completa' : 'Revisar observaciones'}
+                  </Badge>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-700 pt-0.5">
+                  <span>
+                    Seguridad:{' '}
+                    <strong className={segNoCumple > 0 ? 'text-red-700' : 'text-zinc-900'}>
+                      {seguridadRespuestas.length > 0
+                        ? segNoCumple > 0
+                          ? `${segNoCumple} no cumple`
+                          : `${seguridadRespuestas.length} OK`
+                        : 'Sin registro'}
+                    </strong>
+                  </span>
+                  <span>
+                    Checklist:{' '}
+                    <strong className={chkObservados > 0 ? 'text-amber-800' : 'text-zinc-900'}>
+                      {checklistRespuestas.length > 0
+                        ? chkObservados > 0
+                          ? `${chkObservados} observado(s) de ${checklistRespuestas.length}`
+                          : `${checklistRespuestas.length}/${checklistRespuestas.length} OK`
+                        : 'Sin ítems'}
+                    </strong>
+                  </span>
+                  <span>
+                    Evidencia fotográfica: <strong className="text-zinc-900">{fotosCount}</strong>
+                  </span>
+                  <span>
+                    Firma cliente:{' '}
+                    <strong className={tieneFirma ? 'text-emerald-700' : 'text-amber-800'}>
+                      {tieneFirma ? 'Registrada' : 'Pendiente'}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {ot.estado === 'PRECIERRE' && (
+                  <Button size="sm" onClick={() => setIsTransicionOpen(true)}>
+                    Aprobar / Cambiar Estado
+                  </Button>
+                )}
+                {['COMPLETADA', 'CERRADA'].includes(ot.estado) && (
+                  <Button size="sm" variant="secondary" isLoading={reabriendo} onClick={handleReabrirGarantia}>
+                    Reabrir Orden
+                  </Button>
+                )}
+              </div>
+            </div>
+          </Card>
+        );
+      })()}
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -760,23 +839,38 @@ export default function OrdenDetallePage({ params }: { params: Promise<{ id: str
               />
 
               {user?.rol !== 'tecnico' && (
-                <div className="flex items-center gap-2">
-                  <input
-                    id="nota-interna-cb"
-                    type="checkbox"
-                    checked={notaInterna}
-                    onChange={(e) => setNotaInterna(e.target.checked)}
-                    className="w-4 h-4 text-teal-600 border-zinc-300 rounded focus:ring-teal-500"
-                  />
-                  <label htmlFor="nota-interna-cb" className="text-xs font-medium text-zinc-500">
-                    Nota interna (Solo visible para Operadores / Supervisores)
-                  </label>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setNotaInterna(false)}
+                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                        !notaInterna ? 'bg-white text-teal-800 shadow-2xs' : 'text-zinc-500 hover:text-zinc-800'
+                      }`}
+                    >
+                      Compartida con técnico
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNotaInterna(true)}
+                      className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                        notaInterna ? 'bg-amber-100 text-amber-900 shadow-2xs' : 'text-zinc-500 hover:text-zinc-800'
+                      }`}
+                    >
+                      Solo interna
+                    </button>
+                  </div>
+                  <Button type="submit" size="sm" isLoading={notaLoading}>
+                    Guardar Detalle
+                  </Button>
                 </div>
               )}
 
-              <Button type="submit" size="sm" isLoading={notaLoading} className="self-end">
-                Guardar Detalle
-              </Button>
+              {user?.rol === 'tecnico' && (
+                <Button type="submit" size="sm" isLoading={notaLoading} className="self-end">
+                  Guardar Detalle
+                </Button>
+              )}
             </form>
 
             {/* Notes list */}

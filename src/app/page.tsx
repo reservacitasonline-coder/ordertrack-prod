@@ -12,7 +12,19 @@ export default function Home() {
     fetch('/api/auth/me')
       .then(r => r.ok ? r.json() : null)
       .then((user: CurrentUser | null) => {
-        router.replace(user ? (user.rol === 'tecnico' ? '/tecnico' : '/dashboard') : '/login');
+        if (!user) {
+          router.replace('/login');
+          return;
+        }
+        const dest =
+          user.rol === 'superadmin'
+            ? '/empresas'
+            : user.rol === 'tecnico'
+              ? '/tecnico'
+              : user.rol === 'operador'
+                ? '/ordenes'
+                : '/dashboard';
+        router.replace(dest);
       });
   }, [router]);
 

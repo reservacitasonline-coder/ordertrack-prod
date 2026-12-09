@@ -44,8 +44,18 @@ export const StepTraslado: React.FC<StepTrasladoProps> = ({
             <span className="font-semibold text-zinc-800">{ot.cliente?.nombre || '—'}</span>
           </div>
           <div>
-            <span className="text-[10px] font-semibold text-zinc-400 uppercase block">Ubicación</span>
-            <span className="text-zinc-700">{ot.ubicacion}</span>
+            <span className="text-[11px] font-semibold text-zinc-400 uppercase block">Ubicación</span>
+            <span className="text-zinc-700 block">{ot.ubicacion}</span>
+            {ot.ubicacion && ot.ubicacion !== 'Sin dirección registrada' && ot.ubicacion !== '—' && (
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ot.ubicacion)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 mt-1 text-xs font-semibold text-teal-700 hover:underline"
+              >
+                Abrir en mapa
+              </a>
+            )}
           </div>
           {ot.cliente?.telefono && (
             <div>

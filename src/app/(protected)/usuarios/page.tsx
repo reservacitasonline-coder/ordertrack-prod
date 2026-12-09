@@ -206,11 +206,22 @@ export default function UsuariosPage() {
     return <ErrorMessage message={error} retry={fetchUsersAndTenants} />;
   }
 
+  const [busqueda, setBusqueda] = useState('');
+  const [filtroRol, setFiltroRol] = useState('');
+  const [filtroActivo, setFiltroActivo] = useState<'todos' | 'activos' | 'inactivos'>('todos');
+
   // Agrupados por tipo (mayor a menor jerarquía) y, dentro de cada tipo, por nombre
   const ORDEN_ROL: Record<string, number> = { superadmin: 0, admin: 1, operador: 2, tecnico: 3 };
-  const usuariosOrdenados = [...usuarios].sort(
-    (a, b) => (ORDEN_ROL[a.rol] ?? 9) - (ORDEN_ROL[b.rol] ?? 9) || a.nombre.localeCompare(b.nombre, 'es')
-  );
+  const usuariosOrdenados = [...usuarios]
+    .filter((u) => {
+      if (filtroRol && u.rol !== filtroRol) return false;
+      if (filtroActivo === 'activos' && !u.activo) return false;
+      if (filtroActivo === 'inactivos' && u.activo) return false;
+      const q = busqueda.trim().toLowerCase();
+      if (!q) return true;
+      return u.nombre.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+    })
+    .sort((a, b) => (ORDEN_ROL[a.rol] ?? 9) - (ORDEN_ROL[b.rol] ?? 9) || a.nombre.localeCompare(b.nombre, 'es'));
 
   // Filter rol options based on logged-in user role
   const rolOptions = user?.rol === 'superadmin' 
@@ -246,11 +257,50 @@ export default function UsuariosPage() {
         </Button>
       </div>
 
+      {/* Buscador y filtros */}
+      {usuarios.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar usuario por nombre o correo..."
+            className="flex-1 min-w-[220px] max-w-md h-10 px-3.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+          />
+          <select
+            value={filtroRol}
+            onChange={(e) => setFiltroRol(e.target.value)}
+            aria-label="Filtrar por rol"
+            className="h-10 px-3 text-xs font-medium text-zinc-800 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
+          >
+            <option value="">Todos los roles</option>
+            {rolOptions.map((r) => (
+              <option key={r.value} value={r.value}>{r.label}</option>
+            ))}
+          </select>
+          <select
+            value={filtroActivo}
+            onChange={(e) => setFiltroActivo(e.target.value as 'todos' | 'activos' | 'inactivos')}
+            aria-label="Filtrar por estado"
+            className="h-10 px-3 text-xs font-medium text-zinc-800 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
+          >
+            <option value="todos">Todos ({usuarios.length})</option>
+            <option value="activos">Activos</option>
+            <option value="inactivos">Inactivos</option>
+          </select>
+        </div>
+      )}
+
       {/* Grid listing */}
       {usuarios.length === 0 ? (
         <EmptyState
           title="Sin Usuarios Registrados"
           description="Aún no se han registrado cuentas en este directorio."
+        />
+      ) : usuariosOrdenados.length === 0 ? (
+        <EmptyState
+          title="Sin coincidencias"
+          description="No se encontraron usuarios con los filtros aplicados."
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">

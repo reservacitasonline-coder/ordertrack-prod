@@ -34,7 +34,7 @@ export const EditarOtModal: React.FC<EditarOtModalProps> = ({
     ot.tecnico_asignado?.id ? String(ot.tecnico_asignado.id) : ''
   );
   const [fechaProgramada, setFechaProgramada] = useState<string>(
-    ot.fecha_programada ? ot.fecha_programada.substring(0, 10) : ''
+    ot.fecha_programada ? ot.fecha_programada.substring(0, 16) : ''
   );
   const [monto, setMonto] = useState<string>(ot.monto !== undefined ? String(ot.monto) : '0');
 
@@ -71,7 +71,7 @@ export const EditarOtModal: React.FC<EditarOtModalProps> = ({
       setPrioridad(ot.prioridad || 'media');
       setCodigoExterno(ot.codigo_externo || '');
       setTecnicoId(ot.tecnico_asignado?.id ? String(ot.tecnico_asignado.id) : '');
-      setFechaProgramada(ot.fecha_programada ? ot.fecha_programada.substring(0, 10) : '');
+      setFechaProgramada(ot.fecha_programada ? ot.fecha_programada.substring(0, 16) : '');
       setMonto(ot.monto !== undefined ? String(ot.monto) : '0');
     
       const pIds = ot.plantillas && ot.plantillas.length > 0
@@ -251,9 +251,9 @@ export const EditarOtModal: React.FC<EditarOtModalProps> = ({
             </select>
           </div>
           <div>
-            <label className="block font-semibold text-zinc-700 mb-1">Fecha Programada</label>
+            <label className="block font-semibold text-zinc-700 mb-1">Fecha y Hora Programada</label>
             <input
-              type="date"
+              type="datetime-local"
               value={fechaProgramada}
               onChange={(e) => setFechaProgramada(e.target.value)}
               className="w-full h-10 border border-zinc-200 rounded-xl px-3 bg-white text-zinc-800 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"

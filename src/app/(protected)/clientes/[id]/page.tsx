@@ -276,17 +276,19 @@ export default function ClienteDetallePage({ params }: { params: Promise<{ id: s
                   </span>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className={isAdmin ? 'grid grid-cols-2 gap-2' : ''}>
                 <div>
                   <span className="font-semibold text-zinc-400 block mb-0.5">SLA Máx. Comprometido</span>
                   <span className="text-teal-700 font-bold">{c?.sla_horas_comprometido ? `${c.sla_horas_comprometido} hrs` : '24 hrs'}</span>
                 </div>
-                <div>
-                  <span className="font-semibold text-zinc-400 block mb-0.5">Tarifa Mensual</span>
-                  <span className="text-zinc-900 font-bold">
-                    {c?.tarifa_mensual ? `${c.moneda === 'USD' ? '$' : 'S/.'} ${c.tarifa_mensual.toFixed(2)}` : 'A convenir'}
-                  </span>
-                </div>
+                {isAdmin && (
+                  <div>
+                    <span className="font-semibold text-zinc-400 block mb-0.5">Tarifa Mensual</span>
+                    <span className="text-zinc-900 font-bold">
+                      {c?.tarifa_mensual ? `${c.moneda === 'USD' ? '$' : 'S/.'} ${c.tarifa_mensual.toFixed(2)}` : 'A convenir'}
+                    </span>
+                  </div>
+                )}
               </div>
               {c?.contacto_comercial && (
                 <div>
@@ -294,12 +296,12 @@ export default function ClienteDetallePage({ params }: { params: Promise<{ id: s
                   <span className="text-zinc-800 font-medium block">{c.contacto_comercial}</span>
                   {(c.telefono_comercial || c.email_comercial) && (
                     <span className="text-[11px] text-zinc-500 block mt-0.5">
-                      {c.telefono_comercial ? `📞 ${c.telefono_comercial}` : ''} {c.email_comercial ? `✉️ ${c.email_comercial}` : ''}
+                      {[c.telefono_comercial, c.email_comercial].filter(Boolean).join(' · ')}
                     </span>
                   )}
                 </div>
               )}
-              {c?.condiciones_pago && (
+              {isAdmin && c?.condiciones_pago && (
                 <div>
                   <span className="font-semibold text-zinc-400 block mb-0.5">Condiciones de Pago</span>
                   <span className="text-zinc-700 font-medium">{c.condiciones_pago}</span>

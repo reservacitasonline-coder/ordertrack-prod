@@ -39,7 +39,9 @@ export default function RepuestosCatalogPage() {
   const canManage = user?.rol === 'admin' || user?.rol === 'superadmin' || user?.rol === 'operador';
   const canViewFinancials = user?.rol !== 'operador' && user?.rol !== 'tecnico';
   const [repuestos, setRepuestos] = useState<RepuestoMaterial[]>([]);
+  const [busqueda, setBusqueda] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Modal State
@@ -104,7 +106,8 @@ export default function RepuestosCatalogPage() {
       return;
     }
 
-    setLoading(true);
+    if (saving) return;
+    setSaving(true);
     try {
       const payload: Record<string, unknown> = {
         nombre: nombre.trim(),
@@ -136,7 +139,8 @@ export default function RepuestosCatalogPage() {
       fetchRepuestos();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Error al guardar repuesto');
-      setLoading(false);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -190,6 +194,27 @@ export default function RepuestosCatalogPage() {
 
       {error && <ErrorMessage message={error} retry={fetchRepuestos} />}
 
+      {/* Buscador rápido */}
+      {repuestos.length > 0 && (
+        <div className="flex items-center gap-3">
+          <input
+            type="search"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar repuesto por código o nombre..."
+            className="w-full max-w-md h-10 px-3.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
+          />
+          {busqueda.trim() && (
+            <span className="text-xs text-zinc-500 tabular-nums shrink-0">
+              {repuestos.filter((r) =>
+                r.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()) ||
+                r.codigo.toLowerCase().includes(busqueda.trim().toLowerCase())
+              ).length} resultado(s)
+            </span>
+          )}
+        </div>
+      )}
+
       {/* List Card */}
       {repuestos.length === 0 ? (
         <EmptyState
@@ -201,35 +226,45 @@ export default function RepuestosCatalogPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="border-b border-zinc-200 bg-zinc-50 text-zinc-500 font-semibold uppercase tracking-wider text-[10px]">
+                <tr className="border-b border-zinc-200 bg-zinc-50 text-zinc-500 font-semibold uppercase tracking-wider text-[11px]">
                   <th className="py-3 px-5">Código</th>
                   <th className="py-3 px-5">Nombre</th>
-                  {canViewFinancials && <th className="py-3 px-5">Precio Unitario</th>}
+                  {canViewFinancials && <th className="py-3 px-5">Precio Unitario (S/.)</th>}
                   <th className="py-3 px-5">Unidad</th>
                   {canManage && <th className="py-3 px-5 text-right">Acciones</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
-                {repuestos.map((rep) => (
+                {repuestos
+                  .filter((rep) => {
+                    const q = busqueda.trim().toLowerCase();
+                    if (!q) return true;
+                    return rep.nombre.toLowerCase().includes(q) || rep.codigo.toLowerCase().includes(q);
+                  })
+                  .map((rep) => (
                   <tr key={rep.id} className="hover:bg-zinc-50/40 transition-colors">
-                    <td className="py-4 px-5 font-mono font-bold text-zinc-700">{rep.codigo}</td>
-                    <td className="py-4 px-5 text-zinc-950 font-semibold text-[13px]">{rep.nombre}</td>
+                    <td className="py-3.5 px-5 font-mono font-bold text-zinc-700">{rep.codigo}</td>
+                    <td className="py-3.5 px-5 text-zinc-950 font-semibold text-[13px]">{rep.nombre}</td>
                     {canViewFinancials && (
-                      <td className="py-4 px-5 text-zinc-800 font-medium">${parseFloat(String(rep.precio_unitario)).toFixed(2)}</td>
+                      <td className="py-3.5 px-5 text-zinc-800 font-medium tabular-nums">
+                        S/. {parseFloat(String(rep.precio_unitario)).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
                     )}
-                    <td className="py-4 px-5 text-zinc-500 capitalize">{rep.unidad_medida}</td>
+                    <td className="py-3.5 px-5 text-zinc-500 capitalize">{rep.unidad_medida}</td>
                     {canManage && (
-                      <td className="py-4 px-5 text-right">
+                      <td className="py-3.5 px-5 text-right">
                         <div className="inline-flex gap-2">
                           <button
+                            type="button"
                             onClick={() => handleOpenEdit(rep)}
-                            className="text-[10px] text-teal-700 font-bold border border-teal-200 hover:bg-teal-50 px-2.5 py-1.5 rounded-lg transition-all"
+                            className="text-xs text-teal-700 font-semibold border border-teal-200 hover:bg-teal-50 px-3 py-1.5 rounded-lg transition-all cursor-pointer"
                           >
                             Editar
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleDelete(rep.id)}
-                            className="text-[10px] text-red-700 font-bold border border-red-200 hover:bg-red-50 px-2.5 py-1.5 rounded-lg transition-all"
+                            className="text-xs text-red-700 font-semibold border border-red-200 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-all cursor-pointer"
                           >
                             Eliminar
                           </button>
@@ -252,10 +287,10 @@ export default function RepuestosCatalogPage() {
           title={editingId ? 'Editar Repuesto / Material' : 'Agregar Nuevo Repuesto / Material'}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setIsOpen(false)}>
+              <Button variant="secondary" onClick={() => setIsOpen(false)} disabled={saving}>
                 Cancelar
               </Button>
-              <Button onClick={handleSave}>
+              <Button onClick={handleSave} isLoading={saving} disabled={saving}>
                 {editingId ? 'Guardar Cambios' : 'Registrar Repuesto'}
               </Button>
             </>
@@ -279,7 +314,7 @@ export default function RepuestosCatalogPage() {
             {canViewFinancials ? (
               <div className="grid grid-cols-2 gap-4">
                 <Input
-                  label="Precio Unitario ($)"
+                  label="Precio Unitario (S/.)"
                   type="number"
                   step="0.01"
                   value={precio}

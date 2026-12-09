@@ -33,7 +33,23 @@ export default function OrdenesPage() {
   const { user } = useAuth();
   const toast = useToast();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [vistaModo, setVistaModo] = useState<'tabla' | 'agenda'>('tabla');
+  const [vistaModo, setVistaModo] = useState<'tabla' | 'agenda'>(() => {
+    if (typeof window !== 'undefined') {
+      const v = new URLSearchParams(window.location.search).get('vista');
+      if (v === 'agenda' || v === 'tabla') return v;
+    }
+    return 'tabla';
+  });
+  const vistaInitRef = useRef(false);
+
+  useEffect(() => {
+    if (vistaInitRef.current || !user) return;
+    vistaInitRef.current = true;
+    const urlVista = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('vista') : null;
+    if (!urlVista && user.rol === 'operador') {
+      setVistaModo('agenda');
+    }
+  }, [user]);
 
   // Calendario Semanal para Técnico
   const [selectedDateStr, setSelectedDateStr] = useState<string>(() => new Date().toISOString().split('T')[0]);
@@ -92,21 +108,32 @@ export default function OrdenesPage() {
   const [page, setPage] = useState<number>(1);
   const [hasMore, setHasMore] = useState<boolean>(false);
 
-  // Filters (supports ?cliente_id= deep link)
-  const [filtroCliente, setFiltroCliente] = useState(() => {
+  // Filters (supports ?cliente_id=, ?estado=, ?sla=, ?tecnico=, ?cola= deep links)
+  const [filtroCliente, setFiltroCliente] = useState(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('cliente_id') || '' : ''
+  );
+  const [filtroEstado, setFiltroEstado] = useState(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('estado') || '' : ''
+  );
+  const [filtroPrioridad, setFiltroPrioridad] = useState('');
+  const [filtroPlantilla, setFiltroPlantilla] = useState('');
+  const [filtroSla, setFiltroSla] = useState(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('sla') || '' : ''
+  );
+  const [filtroTecnico, setFiltroTecnico] = useState(() =>
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tecnico') || '' : ''
+  );
+  const [colaActiva, setColaActiva] = useState<'' | 'sin_asignar' | 'sla_urgente' | 'repuestos' | 'precierre'>(() => {
     if (typeof window !== 'undefined') {
-      return new URLSearchParams(window.location.search).get('cliente_id') || '';
+      const c = new URLSearchParams(window.location.search).get('cola');
+      if (c === 'sin_asignar' || c === 'sla_urgente' || c === 'repuestos' || c === 'precierre') return c;
     }
     return '';
   });
-  const [filtroEstado, setFiltroEstado] = useState('');
-  const [filtroPrioridad, setFiltroPrioridad] = useState('');
-  const [filtroPlantilla, setFiltroPlantilla] = useState('');
-  const [filtroSla, setFiltroSla] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
 
   const hasActiveFilters = Boolean(
-    filtroCliente || filtroEstado || filtroPrioridad || filtroPlantilla || filtroSla || searchQuery.trim()
+    filtroCliente || filtroEstado || filtroPrioridad || filtroPlantilla || filtroSla || filtroTecnico || colaActiva || searchQuery.trim()
   );
 
   const handleResetFilters = useCallback(() => {
@@ -115,12 +142,15 @@ export default function OrdenesPage() {
     setFiltroPrioridad('');
     setFiltroPlantilla('');
     setFiltroSla('');
+    setFiltroTecnico('');
+    setColaActiva('');
     setSearchQuery('');
   }, []);
 
   // Modals state for full OT creation
   const [isCrearOpen, setIsCrearOpen] = useState(false);
   const [crearClienteId, setCrearClienteId] = useState('');
+  const [crearEquipoId, setCrearEquipoId] = useState('');
   const [crearTitulo, setCrearTitulo] = useState('');
   const [crearCodigoExterno, setCrearCodigoExterno] = useState('');
   const [crearPrioridad, setCrearPrioridad] = useState<PrioridadOT>('media');
@@ -130,6 +160,8 @@ export default function OrdenesPage() {
   const [crearDescripcion, setCrearDescripcion] = useState('');
   const [crearLoading, setCrearLoading] = useState(false);
   const [crearError, setCrearError] = useState<string | null>(null);
+
+  const [equiposDisponibles, setEquiposDisponibles] = useState<{ id: number; nombre: string; numero_serie?: string | null; ubicacion?: string | null; cliente_id?: number | null }[]>([]);
 
   const [plantillasDisponibles, setPlantillasDisponibles] = useState<{ id: number; titulo: string; tiempo_estimado_minutos: number }[]>([]);
   const [plantillasSeguridadDisponibles, setPlantillasSeguridadDisponibles] = useState<PlantillaSeguridad[]>([]);
@@ -176,7 +208,8 @@ export default function OrdenesPage() {
         Promise<Cliente[] | null>,
         Promise<{ id: number; titulo: string; tiempo_estimado_minutos: number }[]>,
         Promise<PlantillaSeguridad[]>,
-        Promise<{ id: number; nombre: string; email: string; empresa_id: number | null }[]>
+        Promise<{ id: number; nombre: string; email: string; empresa_id: number | null }[]>,
+        Promise<{ id: number; nombre: string; numero_serie?: string | null; ubicacion?: string | null; cliente_id?: number | null }[]>
       ] = [
         user?.rol === 'tecnico'
           ? apiFetch<OrdenTrabajo[]>('/ordenes')
@@ -187,9 +220,12 @@ export default function OrdenesPage() {
         user?.rol !== 'tecnico'
           ? apiFetch<{ id: number; nombre: string; email: string; empresa_id: number | null }[]>('/usuarios/tecnicos').catch(() => [])
           : Promise.resolve([]),
+        user?.rol !== 'tecnico'
+          ? apiFetch<{ id: number; nombre: string; numero_serie?: string | null; ubicacion?: string | null; cliente_id?: number | null }[]>('/equipos').catch(() => [])
+          : Promise.resolve([]),
       ];
 
-      const [ordenesData, clientesData, plantillasData, plantillasSegData, tecnicosData] = await Promise.all(promises);
+      const [ordenesData, clientesData, plantillasData, plantillasSegData, tecnicosData, equiposData] = await Promise.all(promises);
       const finalOrdenes = Array.isArray(ordenesData) ? ordenesData : [];
 
       setOrdenes(finalOrdenes);
@@ -198,6 +234,7 @@ export default function OrdenesPage() {
       if (plantillasData) setPlantillasDisponibles(plantillasData);
       if (plantillasSegData) setPlantillasSeguridadDisponibles(plantillasSegData);
       if (tecnicosData) setTecnicosDisponibles(tecnicosData);
+      if (equiposData) setEquiposDisponibles(Array.isArray(equiposData) ? equiposData : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al sincronizar las órdenes de trabajo');
     } finally {
@@ -257,6 +294,7 @@ export default function OrdenesPage() {
         method: 'POST',
         body: JSON.stringify({
           cliente_id: Number(crearClienteId),
+          equipo_principal_id: crearEquipoId ? Number(crearEquipoId) : undefined,
           titulo: crearTitulo.trim(),
           codigo_externo: crearCodigoExterno.trim() || undefined,
           prioridad: crearPrioridad,
@@ -271,6 +309,7 @@ export default function OrdenesPage() {
 
       setIsCrearOpen(false);
       setCrearClienteId('');
+      setCrearEquipoId('');
       setCrearTitulo('');
       setCrearCodigoExterno('');
       setCrearPrioridad('media');
@@ -304,9 +343,67 @@ export default function OrdenesPage() {
     });
   }, [ordenes, contratosPorCliente]);
 
+  const colasCounts = useMemo(() => {
+    const CLOSED = new Set(['COMPLETADA', 'CERRADA', 'ANULADA', 'RECHAZADA']);
+    let sinAsignar = 0;
+    let slaUrgente = 0;
+    let repuestos = 0;
+    let precierre = 0;
+    for (const ot of ordenesConContrato) {
+      const active = !CLOSED.has(ot.estado);
+      if (active && !ot.tecnico_asignado) sinAsignar += 1;
+      if (ot.estado === 'ESPERANDO_REPUESTO') repuestos += 1;
+      if (ot.estado === 'PRECIERRE') precierre += 1;
+      if (active) {
+        const ev = evaluarSlaOT(ot, { empresaSla: slaConfig });
+        if (ev && (ev.estado === 'critical' || ev.estado === 'warning')) slaUrgente += 1;
+      }
+    }
+    return { sinAsignar, slaUrgente, repuestos, precierre };
+  }, [ordenesConContrato, slaConfig]);
+
+  const handleDropSchedule = useCallback(
+    async (ot: OrdenTrabajo, targetTecnicoId: number | null, targetDateIso: string) => {
+      const existingTime =
+        ot.fecha_programada && ot.fecha_programada.length > 11
+          ? ot.fecha_programada.substring(11, 16)
+          : '09:00';
+      const nextDateTime = `${targetDateIso}T${existingTime}`;
+      try {
+        await apiFetch(`/ordenes/${ot.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            tecnico_asignado_id: targetTecnicoId,
+            fecha_programada: nextDateTime,
+          }),
+        });
+        toast.success(`OT ${ot.codigo_interno} reprogramada correctamente.`);
+        fetchFiltersAndList();
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'No se pudo reprogramar la orden.');
+      }
+    },
+    [fetchFiltersAndList, toast]
+  );
+
   // Filtered & Sorted OT List
   const filteredAndSortedOrdenes = useMemo(() => {
     let result = [...ordenesConContrato];
+    const CLOSED = new Set(['COMPLETADA', 'CERRADA', 'ANULADA', 'RECHAZADA']);
+
+    if (colaActiva === 'sin_asignar') {
+      result = result.filter((ot) => !CLOSED.has(ot.estado) && !ot.tecnico_asignado);
+    } else if (colaActiva === 'sla_urgente') {
+      result = result.filter((ot) => {
+        if (CLOSED.has(ot.estado)) return false;
+        const ev = evaluarSlaOT(ot, { empresaSla: slaConfig });
+        return Boolean(ev && (ev.estado === 'critical' || ev.estado === 'warning'));
+      });
+    } else if (colaActiva === 'repuestos') {
+      result = result.filter((ot) => ot.estado === 'ESPERANDO_REPUESTO');
+    } else if (colaActiva === 'precierre') {
+      result = result.filter((ot) => ot.estado === 'PRECIERRE');
+    }
 
     if (filtroCliente) {
       result = result.filter((ot) => ot.cliente.id === Number(filtroCliente));
@@ -316,6 +413,13 @@ export default function OrdenesPage() {
     }
     if (filtroPrioridad) {
       result = result.filter((ot) => ot.prioridad === filtroPrioridad);
+    }
+    if (filtroTecnico) {
+      if (filtroTecnico === 'unassigned') {
+        result = result.filter((ot) => !ot.tecnico_asignado);
+      } else {
+        result = result.filter((ot) => ot.tecnico_asignado?.id === Number(filtroTecnico));
+      }
     }
     if (filtroPlantilla) {
       const pid = Number(filtroPlantilla);
@@ -361,7 +465,7 @@ export default function OrdenesPage() {
     });
 
     return result;
-  }, [ordenesConContrato, filtroCliente, filtroEstado, filtroPrioridad, filtroPlantilla, filtroSla, slaConfig, searchQuery, selectedDateStr, user]);
+  }, [ordenesConContrato, colaActiva, filtroCliente, filtroEstado, filtroPrioridad, filtroTecnico, filtroPlantilla, filtroSla, slaConfig, searchQuery, selectedDateStr, user]);
 
   const handleExportCsv = useCallback(() => {
     const headers = [
@@ -550,6 +654,70 @@ export default function OrdenesPage() {
         </Card>
       )}
 
+      {/* 1.5. Colas de Atención Inmediata (Operador / Admin) */}
+      {isOperator && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {(
+            [
+              {
+                key: 'sin_asignar',
+                label: 'Sin asignar',
+                count: colasCounts.sinAsignar,
+                desc: 'Pendientes de despacho',
+                activeCls: 'border-amber-400 bg-amber-50/70 ring-1 ring-amber-300',
+                badgeCls: colasCounts.sinAsignar > 0 ? 'bg-amber-100 text-amber-900' : 'bg-zinc-100 text-zinc-500',
+              },
+              {
+                key: 'sla_urgente',
+                label: 'SLA vencido / riesgo',
+                count: colasCounts.slaUrgente,
+                desc: 'Requieren prioridad',
+                activeCls: 'border-red-400 bg-red-50/70 ring-1 ring-red-300',
+                badgeCls: colasCounts.slaUrgente > 0 ? 'bg-red-100 text-red-800' : 'bg-zinc-100 text-zinc-500',
+              },
+              {
+                key: 'repuestos',
+                label: 'Esperando repuesto',
+                count: colasCounts.repuestos,
+                desc: 'Detenidas en campo',
+                activeCls: 'border-orange-400 bg-orange-50/70 ring-1 ring-orange-300',
+                badgeCls: colasCounts.repuestos > 0 ? 'bg-orange-100 text-orange-800' : 'bg-zinc-100 text-zinc-500',
+              },
+              {
+                key: 'precierre',
+                label: 'En precierre',
+                count: colasCounts.precierre,
+                desc: 'Listas para validar',
+                activeCls: 'border-teal-400 bg-teal-50/70 ring-1 ring-teal-300',
+                badgeCls: colasCounts.precierre > 0 ? 'bg-teal-100 text-teal-800' : 'bg-zinc-100 text-zinc-500',
+              },
+            ] as const
+          ).map((q) => {
+            const isSelected = colaActiva === q.key;
+            return (
+              <button
+                key={q.key}
+                type="button"
+                onClick={() => setColaActiva((prev) => (prev === q.key ? '' : q.key))}
+                className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 shadow-2xs ${
+                  isSelected
+                    ? q.activeCls
+                    : 'bg-white border-zinc-200/90 hover:border-zinc-300 hover:bg-zinc-50/60'
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-zinc-900 truncate">{q.label}</p>
+                  <p className="text-[11px] text-zinc-500 truncate mt-0.5">{q.desc}</p>
+                </div>
+                <span className={`px-2.5 py-1 rounded-lg text-sm font-bold tabular-nums shrink-0 ${q.badgeCls}`}>
+                  {q.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* 2. Executive Filter and Search Card */}
       <Card className="p-4 border border-zinc-200/90 shadow-2xs flex flex-col gap-3">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
@@ -631,6 +799,24 @@ export default function OrdenesPage() {
               <option value="ok">SLA En Plazo</option>
             </select>
 
+            {/* Técnico */}
+            {isOperator && (
+              <select
+                value={filtroTecnico}
+                onChange={(e) => setFiltroTecnico(e.target.value)}
+                aria-label="Filtrar por técnico asignado"
+                className="text-xs bg-white border border-zinc-200 text-zinc-800 rounded-lg px-2.5 py-2 focus:outline-none focus:ring-1 focus:ring-zinc-950 transition-all font-medium cursor-pointer"
+              >
+                <option value="">Todos los Técnicos</option>
+                <option value="unassigned">Sin asignar</option>
+                {tecnicosDisponibles.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.nombre}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {/* Clear Button */}
             {hasActiveFilters && (
               <button
@@ -666,6 +852,8 @@ export default function OrdenesPage() {
           canEdit={isOperator}
           onAssign={(ot) => setSelectedAsignar({ id: ot.id, empresaId: ot.empresa_id })}
           onEdit={(ot) => setSelectedEditar(ot)}
+          onNotas={(ot) => setSelectedNotas({ id: ot.id, codigoInterno: ot.codigo_interno, titulo: ot.titulo })}
+          onDropSchedule={handleDropSchedule}
         />
       ) : filteredAndSortedOrdenes.length === 0 ? (
         <EmptyState
@@ -964,7 +1152,10 @@ export default function OrdenesPage() {
               <label className="block font-semibold text-zinc-700 mb-1">Cliente *</label>
               <select
                 value={crearClienteId}
-                onChange={(e) => setCrearClienteId(e.target.value)}
+                onChange={(e) => {
+                  setCrearClienteId(e.target.value);
+                  setCrearEquipoId('');
+                }}
                 className="w-full h-10 border border-zinc-200 rounded-lg px-3 bg-white text-zinc-800 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-950 font-medium"
                 required
               >
@@ -976,6 +1167,35 @@ export default function OrdenesPage() {
                 ))}
               </select>
             </div>
+
+            {crearClienteId && equiposDisponibles.some((eq) => !eq.cliente_id || String(eq.cliente_id) === String(crearClienteId)) && (
+              <div>
+                <label className="block font-semibold text-zinc-700 mb-1">Equipo / Activo Registrado (Opc.)</label>
+                <select
+                  value={crearEquipoId}
+                  onChange={(e) => {
+                    const eqId = e.target.value;
+                    setCrearEquipoId(eqId);
+                    const found = equiposDisponibles.find((eq) => String(eq.id) === eqId);
+                    if (found && !crearTitulo.trim()) {
+                      setCrearTitulo(`Servicio técnico — ${found.nombre}${found.numero_serie ? ` (${found.numero_serie})` : ''}`);
+                    }
+                  }}
+                  className="w-full h-10 border border-zinc-200 rounded-lg px-3 bg-white text-zinc-800 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-950 font-medium"
+                >
+                  <option value="">Otro / No inventariado</option>
+                  {equiposDisponibles
+                    .filter((eq) => !eq.cliente_id || String(eq.cliente_id) === String(crearClienteId))
+                    .map((eq) => (
+                      <option key={eq.id} value={eq.id}>
+                        {eq.nombre}
+                        {eq.numero_serie ? ` · Serie ${eq.numero_serie}` : ''}
+                        {eq.ubicacion ? ` · ${eq.ubicacion}` : ''}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="block font-semibold text-zinc-700 mb-1">Título del Servicio / Equipo *</label>
@@ -1040,9 +1260,9 @@ export default function OrdenesPage() {
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-zinc-700 mb-1">Fecha Programada</label>
+                <label className="block font-semibold text-zinc-700 mb-1">Fecha y Hora Programada</label>
                 <input
-                  type="date"
+                  type="datetime-local"
                   value={crearFechaProgramada}
                   onChange={(e) => setCrearFechaProgramada(e.target.value)}
                   className="w-full h-10 border border-zinc-200 rounded-lg px-3 bg-white text-zinc-800 text-xs focus:outline-none focus:ring-1 focus:ring-zinc-950 font-medium"
@@ -1170,6 +1390,7 @@ export default function OrdenesPage() {
           onClose={() => setSelectedAsignar(null)}
           otId={selectedAsignar.id}
           empresaId={selectedAsignar.empresaId}
+          ordenes={ordenesConContrato}
           onSuccess={fetchFiltersAndList}
         />
       )}

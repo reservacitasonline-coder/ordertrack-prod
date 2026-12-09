@@ -22,6 +22,8 @@ interface DespachoAgendaViewProps {
   canEdit: boolean;
   onAssign: (ot: OrdenTrabajo) => void;
   onEdit: (ot: OrdenTrabajo) => void;
+  onNotas?: (ot: OrdenTrabajo) => void;
+  onDropSchedule?: (ot: OrdenTrabajo, targetTecnicoId: number | null, targetDateIso: string) => Promise<void> | void;
 }
 
 function getMonday(date: Date): Date {
@@ -49,9 +51,45 @@ export const DespachoAgendaView: React.FC<DespachoAgendaViewProps> = ({
   canEdit,
   onAssign,
   onEdit,
+  onNotas,
+  onDropSchedule,
 }) => {
   const [weekStart, setWeekStart] = useState<Date>(() => getMonday(new Date()));
+  const [draggingOtId, setDraggingOtId] = useState<number | null>(null);
+  const [dragOverCell, setDragOverCell] = useState<string | null>(null);
   const todayStr = useMemo(() => toIsoDate(new Date()), []);
+
+  const ordenesById = useMemo(() => {
+    const m = new Map<number, OrdenTrabajo>();
+    for (const o of ordenes) m.set(o.id, o);
+    return m;
+  }, [ordenes]);
+
+  const handleDragStart = (e: React.DragEvent, ot: OrdenTrabajo) => {
+    if (!canEdit || !onDropSchedule) return;
+    setDraggingOtId(ot.id);
+    e.dataTransfer.setData('text/plain', String(ot.id));
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleDragEnd = () => {
+    setDraggingOtId(null);
+    setDragOverCell(null);
+  };
+
+  const handleDropOnCell = (e: React.DragEvent, targetTecnicoId: number | null, targetDateIso: string) => {
+    e.preventDefault();
+    setDragOverCell(null);
+    setDraggingOtId(null);
+    if (!canEdit || !onDropSchedule) return;
+    const rawId = e.dataTransfer.getData('text/plain');
+    const ot = ordenesById.get(Number(rawId));
+    if (!ot) return;
+    const currentTechId = ot.tecnico_asignado?.id ?? null;
+    const currentDateIso = ot.fecha_programada ? ot.fecha_programada.substring(0, 10) : null;
+    if (currentTechId === targetTecnicoId && currentDateIso === targetDateIso) return;
+    onDropSchedule(ot, targetTecnicoId, targetDateIso);
+  };
 
   const days = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
@@ -142,7 +180,12 @@ export const DespachoAgendaView: React.FC<DespachoAgendaViewProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] text-zinc-500">
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-zinc-500">
+          {canEdit && onDropSchedule && (
+            <span className="text-teal-700 font-medium">
+              Arrastra tarjetas entre técnicos y días para reprogramar
+            </span>
+          )}
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
             Sobrecarga (&ge; 3 OTs/día)
@@ -209,14 +252,32 @@ export const DespachoAgendaView: React.FC<DespachoAgendaViewProps> = ({
                     </td>
 
                     {days.map((d) => {
-                      const cellOts = scheduledGrid.get(`${row.key}|${d.iso}`) ?? [];
+                      const cellKey = `${row.key}|${d.iso}`;
+                      const cellOts = scheduledGrid.get(cellKey) ?? [];
                       const isOverloaded = row.id !== null && cellOts.length >= 3;
+                      const isDropTarget = dragOverCell === cellKey;
                       return (
                         <td
                           key={d.iso}
-                          className={`p-2 border-r last:border-r-0 border-zinc-100 min-h-[84px] ${
-                            d.isToday ? 'bg-teal-50/20' : ''
-                          } ${isOverloaded ? 'bg-amber-50/50' : ''}`}
+                          onDragOver={(e) => {
+                            if (!canEdit || !onDropSchedule) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverCell !== cellKey) setDragOverCell(cellKey);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverCell === cellKey) setDragOverCell(null);
+                          }}
+                          onDrop={(e) => handleDropOnCell(e, row.id, d.iso)}
+                          className={`p-2 border-r last:border-r-0 border-zinc-100 min-h-[84px] transition-colors ${
+                            isDropTarget
+                              ? 'bg-teal-50/70 ring-2 ring-inset ring-teal-500'
+                              : isOverloaded
+                                ? 'bg-amber-50/50'
+                                : d.isToday
+                                  ? 'bg-teal-50/20'
+                                  : ''
+                          }`}
                         >
                           {isOverloaded && (
                             <div className="mb-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-semibold text-center">
@@ -231,10 +292,16 @@ export const DespachoAgendaView: React.FC<DespachoAgendaViewProps> = ({
                               const hora = ot.fecha_programada && ot.fecha_programada.length > 11
                                 ? ot.fecha_programada.substring(11, 16)
                                 : null;
+                              const isDragging = draggingOtId === ot.id;
                               return (
                                 <div
                                   key={ot.id}
-                                  className={`p-2 rounded-lg border bg-white shadow-2xs transition-colors hover:border-teal-400 ${
+                                  draggable={Boolean(canEdit && onDropSchedule)}
+                                  onDragStart={(e) => handleDragStart(e, ot)}
+                                  onDragEnd={handleDragEnd}
+                                  className={`p-2 rounded-lg border bg-white shadow-2xs transition-all hover:border-teal-400 ${
+                                    canEdit && onDropSchedule ? 'cursor-grab active:cursor-grabbing' : ''
+                                  } ${isDragging ? 'opacity-45 scale-[0.98]' : ''} ${
                                     sla?.vencida ? 'border-red-300' : 'border-zinc-200/90'
                                   }`}
                                 >
@@ -258,31 +325,40 @@ export const DespachoAgendaView: React.FC<DespachoAgendaViewProps> = ({
                                     {ot.cliente?.nombre || '—'}
                                   </p>
                                   <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                                    <Badge bg={st.bg} text={st.text} border={st.border} className="text-[9px] px-1.5 py-0">
+                                    <Badge bg={st.bg} text={st.text} border={st.border} className="text-[10px] px-1.5 py-0">
                                       {ESTADO_LABELS[ot.estado]}
                                     </Badge>
-                                    <Badge bg={pr.bg} text={pr.text} border={pr.border} className="text-[9px] px-1.5 py-0">
+                                    <Badge bg={pr.bg} text={pr.text} border={pr.border} className="text-[10px] px-1.5 py-0">
                                       {PRIORIDAD_LABELS[ot.prioridad]}
                                     </Badge>
                                     {sla?.vencida && (
-                                      <span className="text-[9px] font-semibold text-red-700 bg-red-50 border border-red-200 rounded-full px-1.5">
+                                      <span className="text-[10px] font-semibold text-red-700 bg-red-50 border border-red-200 rounded-full px-1.5">
                                         SLA
                                       </span>
                                     )}
                                   </div>
                                   {canEdit && (
-                                    <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-zinc-100">
+                                    <div className="flex items-center gap-2 mt-1.5 pt-1.5 border-t border-zinc-100 flex-wrap">
+                                      {onNotas && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onNotas(ot)}
+                                          className="text-[11px] font-semibold text-zinc-600 hover:text-zinc-950 cursor-pointer"
+                                        >
+                                          Notas
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => onEdit(ot)}
-                                        className="text-[10px] font-semibold text-zinc-600 hover:text-teal-700 cursor-pointer"
+                                        className="text-[11px] font-semibold text-zinc-600 hover:text-teal-700 cursor-pointer"
                                       >
                                         Reprogramar
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => onAssign(ot)}
-                                        className="text-[10px] font-semibold text-teal-700 hover:text-teal-900 cursor-pointer"
+                                        className="text-[11px] font-semibold text-teal-700 hover:text-teal-900 cursor-pointer"
                                       >
                                         Asignar
                                       </button>
@@ -322,7 +398,12 @@ export const DespachoAgendaView: React.FC<DespachoAgendaViewProps> = ({
               return (
                 <div
                   key={ot.id}
-                  className="p-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50 flex items-center justify-between gap-3"
+                  draggable={Boolean(canEdit && onDropSchedule)}
+                  onDragStart={(e) => handleDragStart(e, ot)}
+                  onDragEnd={handleDragEnd}
+                  className={`p-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50 flex items-center justify-between gap-3 ${
+                    canEdit && onDropSchedule ? 'cursor-grab active:cursor-grabbing hover:border-teal-400' : ''
+                  }`}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">

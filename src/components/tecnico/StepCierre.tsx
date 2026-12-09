@@ -175,6 +175,7 @@ export const StepCierre: React.FC<StepCierreProps> = ({
         <Input
           label="DNI / Documento de identidad *"
           placeholder="Ej. 45891230"
+          inputMode="numeric"
           value={firmaDocumento}
           onChange={(e) => onChangeDocumento(e.target.value)}
           required

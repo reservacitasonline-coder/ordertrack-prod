@@ -42,17 +42,21 @@ export const TopBar: React.FC = () => {
 
   const breadcrumbs = useMemo(() => {
     const segments = pathname.split('/').filter(Boolean);
-    if (segments.length === 0) return [{ label: 'Inicio', href: '/' }];
+    if (segments.length === 0) return [{ label: 'Inicio', href: '/', clickable: true }];
 
-    const items: { label: string; href: string }[] = [];
+    const NON_ROUTABLE = new Set(['/inventario', '/tecnico/ordenes']);
+    const items: { label: string; href: string; clickable: boolean }[] = [];
     let current = '';
-    for (const seg of segments) {
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
       current += `/${seg}`;
+      // En /tecnico/ordenes/[id], omitir el segmento contenedor sin página propia
+      if (current === '/tecnico/ordenes') continue;
       const isNumeric = /^\d+$/.test(seg);
       const label = isNumeric
-        ? `Detalle #${seg}`
+        ? `Orden #${seg}`
         : SEGMENT_LABELS[seg] || seg.charAt(0).toUpperCase() + seg.slice(1);
-      items.push({ label, href: current });
+      items.push({ label, href: current, clickable: !NON_ROUTABLE.has(current) });
     }
     return items;
   }, [pathname]);
@@ -70,8 +74,10 @@ export const TopBar: React.FC = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                 </svg>
               )}
-              {isLast ? (
-                <span className="font-semibold text-zinc-900 truncate">{crumb.label}</span>
+              {isLast || !crumb.clickable ? (
+                <span className={isLast ? 'font-semibold text-zinc-900 truncate' : 'font-medium text-zinc-500 truncate'}>
+                  {crumb.label}
+                </span>
               ) : (
                 <Link
                   href={crumb.href}
@@ -91,13 +97,13 @@ export const TopBar: React.FC = () => {
           type="button"
           onClick={() => window.dispatchEvent(new Event('open-command-palette'))}
           aria-label="Abrir búsqueda rápida"
-          className="hidden sm:inline-flex items-center gap-2.5 px-3 py-1.5 text-xs text-zinc-500 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/90 rounded-lg transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 text-xs text-zinc-500 bg-zinc-50 hover:bg-zinc-100 border border-zinc-200/90 rounded-lg transition-colors cursor-pointer"
         >
           <svg className="w-3.5 h-3.5 text-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
           </svg>
-          <span>Buscar...</span>
-          <kbd className="px-1.5 py-0.5 text-[10px] font-mono text-zinc-400 bg-white border border-zinc-200 rounded">
+          <span className="hidden sm:inline">Buscar...</span>
+          <kbd className="hidden sm:inline px-1.5 py-0.5 text-[10px] font-mono text-zinc-400 bg-white border border-zinc-200 rounded">
             Ctrl K
           </kbd>
         </button>

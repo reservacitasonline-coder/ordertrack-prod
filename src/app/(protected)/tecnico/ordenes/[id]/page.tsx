@@ -1013,12 +1013,21 @@ export default function TecnicoOrdenDetallePage() {
               showValidationErrors={showValidationErrors}
               onRetryLoad={loadOrderBundle}
               onMarkAllCorrect={() => {
-                const all: Record<number, 'correcto'> = {};
+                const next: Record<number, 'correcto' | 'pendiente'> = { ...checklistRespuestas };
+                let marked = 0;
                 checklistItems.forEach((i) => {
-                  all[i.id] = 'correcto';
+                  if (!next[i.id]) {
+                    next[i.id] = 'correcto';
+                    marked += 1;
+                  }
                 });
-                setChecklistRespuestas(all);
-                saveProgress({ checklistRespuestas: all });
+                if (marked === 0) {
+                  toast.info('Todos los ítems ya están evaluados. Los ítems observados se mantienen.');
+                  return;
+                }
+                setChecklistRespuestas(next);
+                saveProgress({ checklistRespuestas: next });
+                toast.success(`${marked} ítem(s) pendientes marcados como Conforme / OK.`);
               }}
               onRespuesta={(itemId, val) => {
                 const next = { ...checklistRespuestas, [itemId]: val };
@@ -1069,6 +1078,15 @@ export default function TecnicoOrdenDetallePage() {
                 const curr = repuestosCantidades[key] || 0;
                 const nextVal = Math.max(0, curr + delta);
                 const clamped = stockMax !== null ? Math.min(stockMax, nextVal) : nextVal;
+                const nextMap = { ...repuestosCantidades, [key]: clamped };
+                if (clamped === 0) delete nextMap[key];
+                setRepuestosCantidades(nextMap);
+                if (clamped > 0 && noRepuestosUsed) setNoRepuestosUsed(false);
+                saveProgress({ repuestosCantidades: nextMap, noRepuestosUsed: false });
+              }}
+              onQuantitySet={(matId, qty, stockMax) => {
+                const key = String(matId);
+                const clamped = stockMax !== null ? Math.min(stockMax, Math.max(0, qty)) : Math.max(0, qty);
                 const nextMap = { ...repuestosCantidades, [key]: clamped };
                 if (clamped === 0) delete nextMap[key];
                 setRepuestosCantidades(nextMap);
@@ -1146,7 +1164,7 @@ export default function TecnicoOrdenDetallePage() {
           )}
 
           {/* Fixed Bottom Navigation & Error Bar */}
-          <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-zinc-200 px-4 py-3">
+          <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-zinc-200 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
             <div className="max-w-lg mx-auto flex flex-col gap-2">
               {errorGuardado && (
                 <div role="alert" className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">

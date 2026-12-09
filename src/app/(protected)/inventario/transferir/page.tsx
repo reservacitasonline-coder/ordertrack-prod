@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { apiFetch } from '@/lib/api';
-import { Modal } from '@/components/ui/Modal';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useAuth } from '../../layout';
 
 interface InventarioItem {
@@ -32,9 +32,11 @@ interface Tecnico {
 
 export default function InventarioTransferirPage() {
   const { user } = useAuth();
+  const toast = useToast();
 
   const [inventario, setInventario] = useState<InventarioItem[]>([]);
   const [materiales, setMateriales] = useState<Material[]>([]);
+  const [busquedaMaterial, setBusquedaMaterial] = useState('');
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   const [selectedTecnicoId, setSelectedTecnicoId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -45,8 +47,14 @@ export default function InventarioTransferirPage() {
   const [transferQty, setTransferQty] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [successModalOpen, setSuccessModalOpen] = useState(false);
-  const [successInfo, setSuccessInfo] = useState<{ repuesto: string; cantidad: number } | null>(null);
+
+  const materialesFiltrados = useMemo(() => {
+    const q = busquedaMaterial.trim().toLowerCase();
+    if (!q) return materiales;
+    return materiales.filter(
+      (m) => m.nombre.toLowerCase().includes(q) || m.codigo.toLowerCase().includes(q)
+    );
+  }, [materiales, busquedaMaterial]);
 
   const isAdmin = user?.rol === 'admin' || user?.rol === 'superadmin' || user?.rol === 'operador';
 
@@ -142,11 +150,9 @@ export default function InventarioTransferirPage() {
       });
 
       const mat = materiales.find((m) => m.id === Number(selectedMaterialId));
-      setSuccessInfo({
-        repuesto: mat ? `${mat.codigo} - ${mat.nombre}` : 'Repuesto seleccionado',
-        cantidad: Number(transferQty),
-      });
-      setSuccessModalOpen(true);
+      toast.success(
+        `Cargado +${Number(transferQty)} de ${mat ? `${mat.codigo} - ${mat.nombre}` : 'repuesto'} al kit vehicular.`
+      );
       setTransferQty(1);
       setFormError(null);
       fetchInventoryAndMaterials();
@@ -157,40 +163,38 @@ export default function InventarioTransferirPage() {
     }
   };
 
+  const roleBadgeLabel =
+    user?.rol === 'operador'
+      ? 'Coordinación'
+      : isAdmin
+        ? 'Administración'
+        : 'Técnico de Campo';
+
   return (
-    /* CONTENEDOR PRINCIPAL MOBILE-FIRST (ANCHO MÁXIMO 430px en móvil, amplio en desktop) */
-    <div className="w-full max-w-[420px] md:max-w-4xl mx-auto min-h-screen bg-zinc-50 border border-zinc-200/80 rounded-2xl sm:rounded-[24px] sm:shadow-2xl flex flex-col font-sans text-zinc-900 select-none pb-24 relative overflow-x-hidden">
-      
-      {/* Header Normal de la Pantalla */}
-      <header className="bg-white border-b border-zinc-200/80 pt-4 px-4 pb-3 flex flex-col gap-1 shadow-2xs">
-        <span className="text-[10px] font-extrabold uppercase tracking-wider text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/80 w-fit">
-          {isAdmin ? 'Administración' : 'Técnico de Campo'}
-        </span>
-        <h1 className="text-2xl font-black tracking-tight text-zinc-900 leading-snug">
-          {isAdmin ? 'Kit Vehicular por Técnico' : 'Mi Vehículo'}
-        </h1>
-        <p className="text-xs text-zinc-500 font-medium">
-          Control de repuestos y materiales asignados en el móvil
-        </p>
-      </header>
-
-      <div className="px-4 py-3 space-y-4">
-
-        {error && (
-          <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-700">
-            ⚠️ {error}
-          </div>
-        )}
+    <div className="w-full max-w-5xl mx-auto flex flex-col gap-6 text-zinc-900 pb-10">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-zinc-200 gap-3">
+        <div>
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/80 inline-block mb-1.5">
+            {roleBadgeLabel}
+          </span>
+          <h1 className="text-xl font-bold tracking-tight text-zinc-950">
+            {isAdmin ? 'Kit Vehicular por Técnico' : 'Mi Vehículo'}
+          </h1>
+          <p className="text-xs text-zinc-500 mt-0.5">
+            Control y carga rápida de repuestos asignados en el móvil.
+          </p>
+        </div>
 
         {/* Configuración (solo admin de la empresa) */}
         {puedeConfigurar && (
-          <div className="bg-white border border-zinc-200 rounded-[16px] p-4 shadow-xs flex items-center justify-between gap-3">
+          <div className="bg-white border border-zinc-200 rounded-xl px-4 py-3 shadow-2xs flex items-center justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-xs font-bold text-zinc-900">Técnicos cargan su propio kit</p>
-              <p className="text-[11px] text-zinc-500 font-medium">
+              <p className="text-xs font-semibold text-zinc-900">Técnicos cargan su propio kit</p>
+              <p className="text-[11px] text-zinc-500">
                 {autotransferencia
-                  ? 'Permitido: el técnico registra cargas sin aprobación.'
-                  : 'Bloqueado: solo administración carga stock a los técnicos.'}
+                  ? 'Permitido sin aprobación.'
+                  : 'Solo administración / coordinación carga stock.'}
               </p>
             </div>
             <button
@@ -212,108 +216,147 @@ export default function InventarioTransferirPage() {
             </button>
           </div>
         )}
+      </div>
 
-        {tecnicoBloqueado && (
-          <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-800">
-            Su empresa no permite cargar repuestos por cuenta propia. Solicite la carga a un administrador.
-          </div>
-        )}
+      {error && (
+        <div role="alert" className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-700">
+          {error}
+        </div>
+      )}
 
-        {/* Selector de técnico (solo admin/operador) */}
-        {isAdmin && (
-          <div className="bg-white border border-zinc-200 rounded-[16px] p-4 shadow-xs space-y-2">
-            <label className="block text-xs font-semibold text-zinc-600">Técnico</label>
-            <select
-              value={selectedTecnicoId}
-              onChange={(e) => setSelectedTecnicoId(e.target.value)}
-              className="w-full h-10 px-3 bg-white border border-zinc-200 rounded-xl text-xs font-semibold text-zinc-900 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
-            >
-              <option value="">Seleccionar técnico...</option>
-              {tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
-            </select>
-          </div>
-        )}
+      {tecnicoBloqueado && (
+        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-semibold text-amber-800">
+          Su empresa no permite cargar repuestos por cuenta propia. Solicite la carga a coordinación o administración.
+        </div>
+      )}
 
-        {/* 1. Tarjeta Formulario de Carga/Transferencia */}
-        {!tecnicoBloqueado && (
-        <div className="bg-white border border-zinc-200 rounded-[16px] p-4 shadow-xs space-y-3">
-          <h2 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-            <span>📦</span>
-            <span>Cargar Repuesto al Vehículo</span>
-          </h2>
-
-          <form onSubmit={handleRegisterTransfer} className="space-y-3">
-            {formError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-700">
-                ⚠️ {formError}
-              </div>
-            )}
-            <div>
-              <label className="block text-xs font-semibold text-zinc-600 mb-1">
-                Seleccionar Repuesto / Material
-              </label>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Columna izquierda: selector de técnico + formulario de carga */}
+        <div className="lg:col-span-5 flex flex-col gap-4">
+          {/* Selector de técnico (solo admin/operador) */}
+          {isAdmin && (
+            <div className="bg-white border border-zinc-200 rounded-2xl p-4 shadow-2xs space-y-2">
+              <label className="block text-xs font-semibold text-zinc-700">Técnico</label>
               <select
-                value={selectedMaterialId}
-                onChange={(e) => setSelectedMaterialId(e.target.value)}
-                className="w-full h-10 px-3 bg-white border border-zinc-200 rounded-xl text-xs font-semibold text-zinc-900 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
+                value={selectedTecnicoId}
+                onChange={(e) => setSelectedTecnicoId(e.target.value)}
+                className="w-full h-10 px-3 bg-white border border-zinc-200 rounded-xl text-xs font-semibold text-zinc-900 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600 cursor-pointer"
               >
-                {materiales.map((mat) => (
-                  <option key={mat.id} value={mat.id}>
-                    {mat.codigo} - {mat.nombre}
-                  </option>
-                ))}
+                <option value="">Seleccionar técnico...</option>
+                {tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
               </select>
             </div>
+          )}
 
-            <div>
-              <label className="block text-xs font-semibold text-zinc-600 mb-1">
-                Cantidad a Cargar
-              </label>
-              <input
-                type="number"
-                min="1"
-                value={transferQty}
-                onChange={(e) => setTransferQty(Number(e.target.value))}
-                className="w-full h-10 px-3 bg-white border border-zinc-200 rounded-xl text-xs font-semibold text-zinc-900 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
-              />
-            </div>
+          {/* 1. Tarjeta Formulario de Carga/Transferencia */}
+          {!tecnicoBloqueado && (
+            <div className="bg-white border border-zinc-200 rounded-2xl p-4 shadow-2xs space-y-3">
+              <h2 className="text-sm font-semibold text-zinc-900">
+                Cargar Repuesto al Vehículo
+              </h2>
 
-            <div className="flex gap-3 w-full pt-1">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="flex-1 h-11 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-xs active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                {submitting ? 'Procesando...' : 'Confirmar Carga'}
-              </button>
+              <form onSubmit={handleRegisterTransfer} className="space-y-3">
+                {formError && (
+                  <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs font-semibold text-red-700">
+                    {formError}
+                  </div>
+                )}
+
+                {materiales.length > 6 && (
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-600 mb-1">
+                      Filtrar catálogo
+                    </label>
+                    <input
+                      type="search"
+                      value={busquedaMaterial}
+                      onChange={(e) => {
+                        const q = e.target.value;
+                        setBusquedaMaterial(q);
+                        const match = materiales.find(
+                          (m) =>
+                            m.nombre.toLowerCase().includes(q.trim().toLowerCase()) ||
+                            m.codigo.toLowerCase().includes(q.trim().toLowerCase())
+                        );
+                        if (match) setSelectedMaterialId(String(match.id));
+                      }}
+                      placeholder="Buscar por código o nombre..."
+                      className="w-full h-10 px-3 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 focus:bg-white focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-600 mb-1">
+                    Seleccionar Repuesto / Material
+                  </label>
+                  <select
+                    value={selectedMaterialId}
+                    onChange={(e) => setSelectedMaterialId(e.target.value)}
+                    className="w-full h-10 px-3 bg-white border border-zinc-200 rounded-xl text-xs font-semibold text-zinc-900 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
+                  >
+                    {materialesFiltrados.map((mat) => (
+                      <option key={mat.id} value={mat.id}>
+                        {mat.codigo} - {mat.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-600 mb-1">
+                    Cantidad a Cargar
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    value={transferQty}
+                    onChange={(e) => setTransferQty(Number(e.target.value))}
+                    className="w-full h-10 px-3 bg-white border border-zinc-200 rounded-xl text-xs font-semibold text-zinc-900 focus:outline-none focus:border-teal-600 focus:ring-1 focus:ring-teal-600"
+                  />
+                </div>
+
+                <div className="flex gap-3 w-full pt-1">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="flex-1 h-11 bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs rounded-xl shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {submitting ? 'Procesando...' : 'Confirmar Carga'}
+                  </button>
+                </div>
+              </form>
             </div>
-          </form>
+          )}
         </div>
-        )}
 
-        {/* 2. Tarjeta Lista de Repuestos Disponibles en el Vehículo */}
-        <div className="bg-white border border-zinc-200 rounded-[16px] p-4 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-zinc-900 flex items-center gap-2">
-              <span>🛠️</span>
-              <span>Stock en el Vehículo</span>
+        {/* Columna derecha: Stock actual en el vehículo */}
+        <div className="lg:col-span-7 bg-white border border-zinc-200 rounded-2xl p-4 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5">
+            <h2 className="text-sm font-semibold text-zinc-900">
+              Stock en el Vehículo
             </h2>
-            <span className="text-[11px] font-bold text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded-full">
-              {inventario.length} Repuesto{inventario.length !== 1 ? 's' : ''}
+            <span className="text-[11px] font-semibold text-zinc-600 bg-zinc-100 px-2.5 py-0.5 rounded-full tabular-nums">
+              {inventario.length} repuesto{inventario.length !== 1 ? 's' : ''}
             </span>
           </div>
 
           {loading ? (
-            <div className="flex items-center justify-center py-8 text-xs text-zinc-400 gap-2">
+            <div className="flex items-center justify-center py-10 text-xs text-zinc-400 gap-2">
               <svg className="animate-spin h-4 w-4 text-teal-600" viewBox="0 0 24 24" fill="none">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
               </svg>
               <span>Cargando inventario del vehículo...</span>
             </div>
+          ) : isAdmin && !selectedTecnicoId ? (
+            <p className="text-xs text-zinc-500 py-10 text-center">
+              Seleccione un técnico para visualizar y gestionar su stock vehicular.
+            </p>
           ) : inventario.length === 0 ? (
-            <p className="text-xs text-zinc-400 py-6 text-center italic">
-              No tienes repuestos asignados en tu vehículo actualmente.
+            <p className="text-xs text-zinc-400 py-10 text-center italic">
+              No hay repuestos asignados en este vehículo actualmente.
             </p>
           ) : (
             <div className="space-y-2">
@@ -325,16 +368,21 @@ export default function InventarioTransferirPage() {
                     className="p-3 bg-zinc-50 border border-zinc-200 rounded-xl flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-zinc-900 truncate">
+                      <p className="text-xs font-semibold text-zinc-900 truncate">
                         {item.material?.nombre || 'Repuesto de Campo'}
                       </p>
-                      <p className="text-[10px] font-mono text-zinc-400 truncate">
-                        {item.material?.codigo || 'COD-000'} • Unid: {item.material?.unidad_medida || 'unidades'}
+                      <p className="text-[11px] font-mono text-zinc-500 truncate mt-0.5">
+                        {item.material?.codigo || 'COD-000'} · Unidad: {item.material?.unidad_medida || 'unidades'}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className={`text-xs font-black px-2.5 py-1 rounded-lg border ${
+                      {isLow && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+                          Stock bajo
+                        </span>
+                      )}
+                      <span className={`text-xs font-bold px-2.5 py-1 rounded-lg border tabular-nums ${
                         isLow
                           ? 'bg-red-50 text-red-700 border-red-200'
                           : 'bg-teal-50 text-teal-700 border-teal-200'
@@ -348,55 +396,7 @@ export default function InventarioTransferirPage() {
             </div>
           )}
         </div>
-
       </div>
-
-      {/* Modal de confirmación de carga en Kit Vehicular */}
-      <Modal
-        isOpen={successModalOpen}
-        onClose={() => setSuccessModalOpen(false)}
-        title="Carga Confirmada"
-      >
-        <div className="flex flex-col items-center text-center py-2 space-y-3">
-          <div className="w-12 h-12 rounded-full bg-teal-50 border border-teal-200 text-teal-600 flex items-center justify-center text-xl shadow-xs">
-            ✓
-          </div>
-          <div>
-            <h4 className="text-sm font-bold text-zinc-900">
-              Repuesto cargado al Kit Vehicular
-            </h4>
-            <p className="text-xs text-zinc-500 mt-1">
-              La transferencia se ha registrado exitosamente en el inventario del móvil.
-            </p>
-          </div>
-
-          {successInfo && (
-            <div className="w-full bg-zinc-50 border border-zinc-200 rounded-xl p-3 text-left text-xs space-y-1.5">
-              <div className="flex justify-between items-center">
-                <span className="text-zinc-500">Repuesto:</span>
-                <span className="font-semibold text-zinc-800 text-right truncate max-w-[200px]">
-                  {successInfo.repuesto}
-                </span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-zinc-500">Cantidad ingresada:</span>
-                <span className="font-bold text-teal-700 tabular-nums">+{successInfo.cantidad} unid.</span>
-              </div>
-            </div>
-          )}
-
-          <div className="w-full pt-2">
-            <button
-              type="button"
-              onClick={() => setSuccessModalOpen(false)}
-              className="w-full h-10 bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs rounded-xl shadow-2xs transition-colors cursor-pointer"
-            >
-              Entendido
-            </button>
-          </div>
-        </div>
-      </Modal>
-
     </div>
   );
 }

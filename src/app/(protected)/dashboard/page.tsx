@@ -611,14 +611,20 @@ export default function DashboardPage() {
               Descuenta tiempos en pausa y espera de repuesto. Checklist: {conteos?.metricas?.porcentaje_ots_con_checklist || 0}%.
             </p>
           </div>
-          <div className="flex justify-between items-center text-[10px] text-zinc-500 border-t border-zinc-100 pt-2 font-medium">
-            <span className={conteos?.metricas?.sla?.vencidas_activas ? 'text-red-700 font-semibold' : ''}>
+          <div className="flex justify-between items-center text-[11px] text-zinc-500 border-t border-zinc-100 pt-2 font-medium">
+            <Link
+              href="/ordenes?sla=critical"
+              className={`hover:underline ${conteos?.metricas?.sla?.vencidas_activas ? 'text-red-700 font-semibold' : ''}`}
+            >
               {conteos?.metricas?.sla?.vencidas_activas || 0} vencidas activas
-            </span>
+            </Link>
             <span>·</span>
-            <span className={conteos?.metricas?.sla?.en_riesgo ? 'text-amber-700 font-semibold' : ''}>
+            <Link
+              href="/ordenes?sla=warning"
+              className={`hover:underline ${conteos?.metricas?.sla?.en_riesgo ? 'text-amber-700 font-semibold' : ''}`}
+            >
               {conteos?.metricas?.sla?.en_riesgo || 0} en riesgo
-            </span>
+            </Link>
           </div>
         </Card>
       </div>
@@ -640,7 +646,7 @@ export default function DashboardPage() {
             </div>
           </div>
           <Link
-            href="/ordenes"
+            href="/ordenes?sla=critical"
             className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg transition-colors self-start sm:self-center shrink-0"
           >
             Revisar en Órdenes
@@ -711,11 +717,25 @@ export default function DashboardPage() {
           {FASES_MECE.map((col, idx) => {
             const count = meceCounts[col.fase] || 0;
             const pct = totalOTs > 0 ? Math.round((count / totalOTs) * 100) : 0;
+            const faseKey = String(col.fase).toUpperCase();
+            const faseHref =
+              faseKey.includes('INGESTA') || faseKey.includes('PENDIENTE') || faseKey.includes('RECEPC')
+                ? '/ordenes?cola=sin_asignar'
+                : faseKey.includes('PLAN') || faseKey.includes('ASIG') || faseKey.includes('PROG')
+                  ? '/ordenes?estado=PROGRAMADA'
+                  : faseKey.includes('EJEC') || faseKey.includes('CAMPO')
+                    ? '/ordenes?estado=EN_EJECUCION'
+                    : faseKey.includes('PRE') || faseKey.includes('CONTROL') || faseKey.includes('REPUESTO')
+                      ? '/ordenes?estado=PRECIERRE'
+                      : faseKey.includes('CIERRE') || faseKey.includes('COMPLET') || faseKey.includes('RESUELT')
+                        ? '/ordenes?estado=COMPLETADA'
+                        : '/ordenes';
 
             return (
-              <div
+              <Link
                 key={col.fase}
-                className="bg-zinc-50/70 border border-zinc-200/80 rounded-xl p-3 flex flex-col justify-between gap-2"
+                href={faseHref}
+                className="bg-zinc-50/70 hover:bg-white border border-zinc-200/80 hover:border-teal-400 rounded-xl p-3 flex flex-col justify-between gap-2 transition-colors"
               >
                 <div className="flex items-center justify-between text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
                   <span>0{idx + 1}. {col.label}</span>
@@ -732,7 +752,7 @@ export default function DashboardPage() {
                     className="h-full bg-zinc-700 rounded-full transition-all duration-300"
                   />
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>
@@ -796,7 +816,9 @@ export default function DashboardPage() {
           <div>
             <h2 className="text-sm font-semibold text-zinc-950">Bitácora de Órdenes del Período</h2>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Últimas intervenciones registradas con estado operacional y valor financiero.
+              {canViewFinancials
+                ? 'Últimas intervenciones registradas con estado operacional y valor financiero.'
+                : 'Últimas intervenciones registradas con estado operacional.'}
             </p>
           </div>
           <Link
@@ -913,7 +935,7 @@ export default function DashboardPage() {
                           <>
                             <span>·</span>
                             <span className="font-mono font-semibold text-zinc-800">
-                              ${(Number(ot.monto) || 0).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              S/. {(Number(ot.monto) || 0).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             </span>
                           </>
                         )}
