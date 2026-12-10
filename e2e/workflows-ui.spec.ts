@@ -14,12 +14,19 @@ test.describe('Flujos UI/UX Multi-Rol (Determinista sin mutar BD)', () => {
     await page.getByRole('button', { name: 'Ingresar' }).click();
     await expect(page).toHaveURL(/\/ordenes/);
 
-    // 1. Bandeja con chips de estados + Todas y listado de OTs
+    // 1. Bandeja con chips principales + menú de 3 líneas para el resto de estados
     await expect(page.getByRole('heading', { name: 'Bandeja' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Todas \(/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Recibida \(/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Programada \(/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^En Ejecución \(/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Cerrada \(/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Anulada \(/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Esperando Repuesto \(/ })).toBeVisible();
+
+    // Abrir menú de 3 líneas para ver el resto de estados
+    await page.getByRole('button', { name: 'Más estados' }).click();
+    await expect(page.getByRole('menuitem', { name: /Cerrada/ })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /Anulada/ })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // 2. Documento abierto: Sitio y Contacto separados + detalles de OT-00501
     await expect(page.getByText('OT-00501').first()).toBeVisible();

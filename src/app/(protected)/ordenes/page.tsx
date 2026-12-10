@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '../layout';
 import { apiFetch } from '@/lib/api';
 import { evaluarSlaOT, formatearDuracionSla } from '@/lib/sla';
@@ -20,17 +20,18 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 type FiltroBandeja = 'TODAS' | EstadoOT;
 
 const ESTADOS_FINALES: EstadoOT[] = ['CERRADA', 'ANULADA', 'RECHAZADA'];
-const ESTADOS_BASE_CHIPS: EstadoOT[] = [
+const ESTADOS_PRINCIPALES: EstadoOT[] = [
   'RECIBIDA',
-  'EN_REVISION',
-  'APROBADA',
   'PROGRAMADA',
   'EN_EJECUCION',
+  'ESPERANDO_REPUESTO',
+];
+const ESTADOS_DROPDOWN: EstadoOT[] = [
   'PAUSADA',
   'COMPLETADA',
   'CERRADA',
-  'ANULADA',
   'RECHAZADA',
+  'ANULADA',
 ];
 
 export default function OrdenesPage() {
@@ -45,6 +46,8 @@ export default function OrdenesPage() {
 
   const [filtro, setFiltro] = useState<FiltroBandeja>('TODAS');
   const [busqueda, setBusqueda] = useState('');
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
 
@@ -172,6 +175,24 @@ export default function OrdenesPage() {
     }).length;
   }, [ordenes, slaConfig]);
 
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [moreMenuOpen]);
+
   const conteosPorEstado = useMemo(() => {
     const map = new Map<EstadoOT, number>();
     for (const o of ordenes) {
@@ -180,11 +201,7 @@ export default function OrdenesPage() {
     return map;
   }, [ordenes]);
 
-  const estadosChips = useMemo(() => {
-    const set = new Set<EstadoOT>(ESTADOS_BASE_CHIPS);
-    for (const o of ordenes) set.add(o.estado);
-    return Array.from(set);
-  }, [ordenes]);
+  const filtroEnDropdown = filtro !== 'TODAS' && ESTADOS_DROPDOWN.includes(filtro);
 
   const ordenesFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -298,7 +315,7 @@ export default function OrdenesPage() {
             />
           </div>
 
-          {/* Filter chips: Todas + OT states */}
+          {/* Filter chips: Todas + 4 primary states + 3-line dropdown for remaining states */}
           <div className="flex flex-wrap items-center gap-1.5 mt-3">
             <button
               type="button"
@@ -311,7 +328,8 @@ export default function OrdenesPage() {
             >
               Todas ({ordenes.length})
             </button>
-            {estadosChips.map((estado) => {
+
+            {ESTADOS_PRINCIPALES.map((estado) => {
               const count = conteosPorEstado.get(estado) ?? 0;
               return (
                 <button
@@ -328,6 +346,63 @@ export default function OrdenesPage() {
                 </button>
               );
             })}
+
+            {/* 3-line menu dropdown for secondary states */}
+            <div className="relative" ref={moreMenuRef}>
+              <button
+                type="button"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                aria-label="Más estados"
+                aria-expanded={moreMenuOpen}
+                aria-haspopup="menu"
+                title="Más estados"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[9px] text-[12px] transition-colors duration-150 cursor-pointer ${
+                  filtroEnDropdown
+                    ? 'bg-[#E0EFEC] text-[#0D6A66] font-medium'
+                    : 'text-[#6B7472] bg-white border border-[#E9E6E0] hover:bg-[#F1EFEA] hover:text-[#121A19]'
+                }`}
+              >
+                <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                  <path strokeLinecap="round" d="M2.5 4.25h11M2.5 8h11M2.5 11.75h11" />
+                </svg>
+                {filtroEnDropdown && (
+                  <span className="tabular-nums">
+                    {ESTADO_LABELS[filtro as EstadoOT]} ({conteosPorEstado.get(filtro as EstadoOT) ?? 0})
+                  </span>
+                )}
+              </button>
+
+              {moreMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-0 mt-1.5 w-48 bg-white border border-[#E9E6E0] rounded-[11px] shadow-menu-soft py-1.5 z-30 animate-pop"
+                >
+                  {ESTADOS_DROPDOWN.map((estado) => {
+                    const count = conteosPorEstado.get(estado) ?? 0;
+                    const active = filtro === estado;
+                    return (
+                      <button
+                        key={estado}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setFiltro(estado);
+                          setMoreMenuOpen(false);
+                        }}
+                        className={`w-full px-3 py-1.5 text-left text-[12.5px] flex items-center justify-between transition-colors duration-150 cursor-pointer ${
+                          active
+                            ? 'bg-[#EEF6F4] text-[#0D6A66] font-medium'
+                            : 'text-[#121A19] hover:bg-[#FAF9F6]'
+                        }`}
+                      >
+                        <span>{ESTADO_LABELS[estado]}</span>
+                        <span className="text-[11.5px] text-[#9AA19F] tabular-nums">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

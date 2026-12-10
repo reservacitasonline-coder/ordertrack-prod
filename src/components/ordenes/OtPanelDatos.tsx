@@ -144,8 +144,8 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
 
     if (ot.estado === 'RECIBIDA' || ot.estado === 'EN_REVISION') {
       return (
-        <Button onClick={() => onTransicion('APROBADA')} className="w-full">
-          Aprobar orden
+        <Button onClick={() => onTransicion('PROGRAMADA')} className="w-full">
+          Programar orden
         </Button>
       );
     }
