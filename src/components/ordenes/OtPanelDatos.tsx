@@ -18,6 +18,7 @@ interface OtPanelDatosProps {
   onTransicion: (estadoInicial?: EstadoOT) => void;
   onReabrir: () => void;
   onEdit: () => void;
+  onBackMobile?: () => void;
 }
 
 function formatShortDate(iso?: string | null) {
@@ -44,10 +45,11 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
   onTransicion,
   onReabrir,
   onEdit,
+  onBackMobile,
 }) => {
   if (!ot) {
     return (
-      <aside className="w-full lg:w-[392px] bg-white border-l border-[#E9E6E0] flex flex-col items-center justify-center p-8 text-center shrink-0">
+      <aside className="w-full lg:w-[392px] bg-white border-b lg:border-b-0 lg:border-r border-[#E9E6E0] flex flex-col items-center justify-center p-8 text-center shrink-0">
         <p className="text-[14px] font-medium text-[#121A19]">Esperando selección</p>
         <p className="text-[13px] text-[#9AA19F] mt-1">
           Aquí verás el estado, las validaciones y la siguiente acción de cada orden.
@@ -166,11 +168,25 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
   };
 
   return (
-    <aside className="w-full lg:w-[392px] bg-white border-l border-[#E9E6E0] flex flex-col shrink-0 overflow-hidden">
+    <aside className="w-full lg:w-[392px] bg-white border-b lg:border-b-0 lg:border-r border-[#E9E6E0] flex flex-col shrink-0 overflow-hidden">
       {/* 1. Panel title + status */}
-      <div className="h-12 px-6 border-b border-[#E9E6E0] flex items-center justify-between shrink-0">
-        <span className="text-[14px] font-semibold text-[#121A19]">Control de orden</span>
-        <span className={`inline-flex items-center gap-1.5 text-[12px] font-medium ${statusTone.text}`}>
+      <div className="h-12 px-6 border-b border-[#E9E6E0] flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {onBackMobile && (
+            <button
+              type="button"
+              onClick={onBackMobile}
+              className="lg:hidden inline-flex items-center gap-1 text-[13px] font-medium text-[#0D6A66] hover:text-[#0B4F4C] cursor-pointer shrink-0"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+              Bandeja
+            </button>
+          )}
+          <span className="text-[14px] font-semibold text-[#121A19] truncate">Control de orden</span>
+        </div>
+        <span className={`inline-flex items-center gap-1.5 text-[12px] font-medium shrink-0 ${statusTone.text}`}>
           <span className={`w-2 h-2 rounded-full ${statusTone.dot}`} />
           {statusTone.label}
         </span>

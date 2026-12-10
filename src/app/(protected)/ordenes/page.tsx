@@ -495,22 +495,12 @@ export default function OrdenesPage() {
         </div>
       </section>
 
-      {/* Columns 3 & 4: Documento + Panel de datos */}
+      {/* Columns 3 & 4: Panel de datos + Documento */}
       <div
         className={`${
           mobileShowDetail ? 'flex' : 'hidden lg:flex'
         } flex-1 flex-col lg:flex-row min-w-0 overflow-y-auto lg:overflow-hidden`}
       >
-        <OtDocumento
-          ot={selectedOt}
-          notas={notas}
-          adjuntos={adjuntos}
-          loadingDetail={loadingDetail}
-          onEdit={() => setIsEditarOpen(true)}
-          onNotaAdded={() => selectedId && loadSelectedDetail(selectedId)}
-          onBackMobile={() => setMobileShowDetail(false)}
-        />
-
         <OtPanelDatos
           ot={selectedOt}
           eventos={eventos}
@@ -525,6 +515,16 @@ export default function OrdenesPage() {
           onTransicion={(inicial) => setTransicionState({ open: true, inicial })}
           onReabrir={handleReabrir}
           onEdit={() => setIsEditarOpen(true)}
+          onBackMobile={() => setMobileShowDetail(false)}
+        />
+
+        <OtDocumento
+          ot={selectedOt}
+          notas={notas}
+          adjuntos={adjuntos}
+          loadingDetail={loadingDetail}
+          onEdit={() => setIsEditarOpen(true)}
+          onNotaAdded={() => selectedId && loadSelectedDetail(selectedId)}
         />
       </div>
 
