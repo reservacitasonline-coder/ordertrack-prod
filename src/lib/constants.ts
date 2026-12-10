@@ -64,7 +64,7 @@ export const TRANSICIONES_PERMITIDAS: Record<EstadoOT, EstadoOT[]> = {
   PRECIERRE: ['EN_EJECUCION', 'COMPLETADA', 'ANULADA'],
   COMPLETADA: ['CERRADA', 'EN_EJECUCION'],
   CERRADA: ['EN_EJECUCION'],
-  ANULADA: [],
+  ANULADA: ['EN_REVISION', 'RECIBIDA', 'PROGRAMADA'],
 };
 
 // States requiring a mandatory reason/comment on transition

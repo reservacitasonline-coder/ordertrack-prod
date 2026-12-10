@@ -1,21 +1,21 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Seguridad, Autenticación y Rutas Protegidas', () => {
-  test('la pantalla de login tiene diseño corporativo, accesibilidad y toggle de contraseña', async ({ page }) => {
+  test('la pantalla de login tiene accesibilidad, toggle de contraseña y enlace de recuperación', async ({ page }) => {
     await page.goto('/login');
 
     await expect(page.getByRole('heading', { name: 'OrderTrack' })).toBeVisible();
-    await expect(page.getByText('Gestión corporativa de Órdenes de Trabajo')).toBeVisible();
+    await expect(page.getByText('Control de Órdenes de Trabajo')).toBeVisible();
 
-    const emailInput = page.getByLabel('Correo corporativo');
+    const emailInput = page.getByLabel('Correo electrónico');
     const passInput = page.getByLabel('Contraseña', { exact: true });
     await expect(emailInput).toBeVisible();
     await expect(passInput).toHaveAttribute('type', 'password');
 
     // Toggle password visibility
-    await page.getByRole('button', { name: /Mostrar contraseña/i }).click();
+    await page.getByRole('button', { name: 'Ver', exact: true }).click();
     await expect(passInput).toHaveAttribute('type', 'text');
-    await page.getByRole('button', { name: /Ocultar contraseña/i }).click();
+    await page.getByRole('button', { name: 'Ocultar', exact: true }).click();
     await expect(passInput).toHaveAttribute('type', 'password');
 
     // Link to recovery page
@@ -29,7 +29,7 @@ test.describe('Seguridad, Autenticación y Rutas Protegidas', () => {
     await expect(alert).toBeVisible();
   });
 
-  for (const protectedPath of ['/dashboard', '/ordenes', '/tecnico', '/clientes', '/equipos']) {
+  for (const protectedPath of ['/ordenes', '/tecnico', '/clientes', '/usuarios']) {
     test(`redirige a /login si accede sin sesión a ${protectedPath}`, async ({ page }) => {
       await page.goto(protectedPath);
       await expect(page).toHaveURL(/\/login/);

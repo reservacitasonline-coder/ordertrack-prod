@@ -530,6 +530,7 @@ export default function TecnicoOrdenDetallePage() {
               </div>
               <canvas
                 ref={canvasRef}
+                aria-label="Área para firma digital del cliente"
                 width={560}
                 height={180}
                 onPointerDown={handlePointerDown}

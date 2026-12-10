@@ -17,9 +17,21 @@ import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { useToast } from '@/components/ui/ToastProvider';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 
-type FiltroBandeja = 'revisar' | 'activas' | 'cerradas' | 'todas';
+type FiltroBandeja = 'TODAS' | EstadoOT;
 
 const ESTADOS_FINALES: EstadoOT[] = ['CERRADA', 'ANULADA', 'RECHAZADA'];
+const ESTADOS_BASE_CHIPS: EstadoOT[] = [
+  'RECIBIDA',
+  'EN_REVISION',
+  'APROBADA',
+  'PROGRAMADA',
+  'EN_EJECUCION',
+  'PAUSADA',
+  'COMPLETADA',
+  'CERRADA',
+  'ANULADA',
+  'RECHAZADA',
+];
 
 export default function OrdenesPage() {
   const { user } = useAuth();
@@ -31,7 +43,7 @@ export default function OrdenesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [filtro, setFiltro] = useState<FiltroBandeja>('activas');
+  const [filtro, setFiltro] = useState<FiltroBandeja>('TODAS');
   const [busqueda, setBusqueda] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
@@ -160,12 +172,24 @@ export default function OrdenesPage() {
     }).length;
   }, [ordenes, slaConfig]);
 
+  const conteosPorEstado = useMemo(() => {
+    const map = new Map<EstadoOT, number>();
+    for (const o of ordenes) {
+      map.set(o.estado, (map.get(o.estado) ?? 0) + 1);
+    }
+    return map;
+  }, [ordenes]);
+
+  const estadosChips = useMemo(() => {
+    const set = new Set<EstadoOT>(ESTADOS_BASE_CHIPS);
+    for (const o of ordenes) set.add(o.estado);
+    return Array.from(set);
+  }, [ordenes]);
+
   const ordenesFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return ordenes.filter((o) => {
-      if (filtro === 'revisar' && !requiereRevision(o)) return false;
-      if (filtro === 'activas' && ESTADOS_FINALES.includes(o.estado)) return false;
-      if (filtro === 'cerradas' && !ESTADOS_FINALES.includes(o.estado)) return false;
+      if (filtro !== 'TODAS' && o.estado !== filtro) return false;
 
       if (!q) return true;
       return (
@@ -175,7 +199,7 @@ export default function OrdenesPage() {
         (o.tecnico_asignado?.nombre || '').toLowerCase().includes(q)
       );
     });
-  }, [ordenes, filtro, busqueda, requiereRevision]);
+  }, [ordenes, filtro, busqueda]);
 
   const handleRefreshAll = async () => {
     await loadOrdenes();
@@ -229,12 +253,12 @@ export default function OrdenesPage() {
 
   return (
     <div className="flex-1 flex min-h-0 overflow-hidden bg-[#FAF9F6]">
-      {/* Column 2: Bandeja (272px on desktop) */}
+      {/* Column 2: Bandeja (336px on desktop) */}
       <section
         aria-label="Bandeja de órdenes"
         className={`${
           mobileShowDetail ? 'hidden lg:flex' : 'flex'
-        } w-full lg:w-[272px] bg-[#FAF9F6] border-r border-[#E9E6E0] flex-col shrink-0 overflow-hidden`}
+        } w-full lg:w-[336px] bg-[#FAF9F6] border-r border-[#E9E6E0] flex-col shrink-0 overflow-hidden`}
       >
         {/* Header + Large counter */}
         <div className="px-6 pt-5 pb-4 border-b border-[#E9E6E0] shrink-0">
@@ -274,29 +298,36 @@ export default function OrdenesPage() {
             />
           </div>
 
-          {/* Filter tabs */}
-          <div className="flex items-center gap-1 mt-3 overflow-x-auto">
-            {(
-              [
-                { key: 'activas', label: 'Activas' },
-                { key: 'revisar', label: 'Revisar' },
-                { key: 'cerradas', label: 'Cerradas' },
-                { key: 'todas', label: 'Todas' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFiltro(tab.key)}
-                className={`px-2.5 py-1 rounded-[9px] text-[12.5px] transition-colors duration-150 cursor-pointer shrink-0 ${
-                  filtro === tab.key
-                    ? 'bg-[#E0EFEC] text-[#0D6A66] font-medium'
-                    : 'text-[#6B7472] hover:bg-[#F1EFEA]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          {/* Filter chips: Todas + OT states */}
+          <div className="flex flex-wrap items-center gap-1.5 mt-3">
+            <button
+              type="button"
+              onClick={() => setFiltro('TODAS')}
+              className={`px-2.5 py-1 rounded-[9px] text-[12px] transition-colors duration-150 cursor-pointer tabular-nums ${
+                filtro === 'TODAS'
+                  ? 'bg-[#E0EFEC] text-[#0D6A66] font-medium'
+                  : 'text-[#6B7472] bg-white border border-[#E9E6E0] hover:bg-[#F1EFEA]'
+              }`}
+            >
+              Todas ({ordenes.length})
+            </button>
+            {estadosChips.map((estado) => {
+              const count = conteosPorEstado.get(estado) ?? 0;
+              return (
+                <button
+                  key={estado}
+                  type="button"
+                  onClick={() => setFiltro(estado)}
+                  className={`px-2.5 py-1 rounded-[9px] text-[12px] transition-colors duration-150 cursor-pointer tabular-nums ${
+                    filtro === estado
+                      ? 'bg-[#E0EFEC] text-[#0D6A66] font-medium'
+                      : 'text-[#6B7472] bg-white border border-[#E9E6E0] hover:bg-[#F1EFEA]'
+                  }`}
+                >
+                  {ESTADO_LABELS[estado]} ({count})
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -411,6 +442,9 @@ export default function OrdenesPage() {
           notas={notas}
           adjuntos={adjuntos}
           slaConfig={slaConfig}
+          canEditTerminalState={
+            user?.rol === 'admin' || user?.rol === 'operador' || user?.rol === 'superadmin'
+          }
           reabriendo={reabriendo}
           onAsignar={() => setIsAsignarOpen(true)}
           onTransicion={(inicial) => setTransicionState({ open: true, inicial })}

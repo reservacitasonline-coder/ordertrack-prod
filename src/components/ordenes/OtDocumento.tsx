@@ -179,16 +179,29 @@ export const OtDocumento: React.FC<OtDocumentoProps> = ({
             </div>
           </div>
 
-          {/* 3. Parties: Client site / Assigned technician */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 py-5 border-b border-[#E9E6E0] text-[13px]">
+          {/* 3. Parties: Sitio / Contacto / Técnico asignado */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 py-5 border-b border-[#E9E6E0] text-[13px]">
             <div>
               <p className="text-[11px] uppercase tracking-wider text-[#6B7472] font-medium mb-1.5">
-                Sitio / Contacto
+                Sitio
               </p>
-              <p className="font-medium text-[#121A19]">{ot.cliente?.nombre}</p>
-              <p className="text-[#6B7472] mt-0.5">{ot.cliente?.direccion || 'Dirección no registrada'}</p>
-              {ot.cliente?.telefono && (
-                <p className="text-[#6B7472] mt-0.5 tabular-nums">Tel. {ot.cliente.telefono}</p>
+              <p className="font-medium text-[#121A19]">{ot.cliente?.nombre || 'Sin cliente'}</p>
+              {ot.cliente?.ruc && (
+                <p className="text-[#6B7472] mt-0.5 tabular-nums">RUC {ot.cliente.ruc}</p>
+              )}
+            </div>
+
+            <div>
+              <p className="text-[11px] uppercase tracking-wider text-[#6B7472] font-medium mb-1.5">
+                Contacto
+              </p>
+              <p className="text-[#121A19] tabular-nums">
+                {ot.cliente?.telefono || 'Sin teléfono'}
+              </p>
+              {ot.cliente?.email ? (
+                <p className="text-[#6B7472] mt-0.5 break-all">{ot.cliente.email}</p>
+              ) : (
+                <p className="text-[#9AA19F] mt-0.5">Sin correo</p>
               )}
             </div>
 
@@ -199,7 +212,7 @@ export const OtDocumento: React.FC<OtDocumentoProps> = ({
               {ot.tecnico_asignado ? (
                 <div className="inline-flex flex-col px-2.5 py-1.5 rounded-[5px] border border-[#0D6A66]/30 bg-[#EEF6F4]">
                   <span className="font-medium text-[#121A19]">{ot.tecnico_asignado.nombre}</span>
-                  <span className="text-[12px] text-[#6B7472]">{ot.tecnico_asignado.email}</span>
+                  <span className="text-[12px] text-[#6B7472] break-all">{ot.tecnico_asignado.email}</span>
                 </div>
               ) : (
                 <p className="text-[#B26B12] font-medium">Pendiente de asignación</p>

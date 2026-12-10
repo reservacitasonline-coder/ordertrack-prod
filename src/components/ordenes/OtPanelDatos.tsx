@@ -12,6 +12,7 @@ interface OtPanelDatosProps {
   notas: OTNota[];
   adjuntos: OTAdjunto[];
   slaConfig: SlaConfig;
+  canEditTerminalState?: boolean;
   reabriendo: boolean;
   onAsignar: () => void;
   onTransicion: (estadoInicial?: EstadoOT) => void;
@@ -37,6 +38,7 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
   notas,
   adjuntos,
   slaConfig,
+  canEditTerminalState = false,
   reabriendo,
   onAsignar,
   onTransicion,
@@ -118,9 +120,16 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
 
     if (isNegative) {
       return (
-        <div className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[19px] bg-[#B3412F]/10 text-[#B3412F] text-[13px] font-medium w-full">
-          <span className="w-2 h-2 rounded-full bg-[#B3412F]" />
-          {ESTADO_LABELS[ot.estado]}
+        <div className="flex flex-col gap-2.5">
+          <div className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[19px] bg-[#B3412F]/10 text-[#B3412F] text-[13px] font-medium w-full">
+            <span className="w-2 h-2 rounded-full bg-[#B3412F]" />
+            {ESTADO_LABELS[ot.estado]}
+          </div>
+          {canEditTerminalState && (
+            <Button variant="secondary" size="sm" onClick={() => onTransicion()} className="w-full">
+              Cambiar estado
+            </Button>
+          )}
         </div>
       );
     }

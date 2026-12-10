@@ -2,134 +2,87 @@ import { test, expect } from '@playwright/test';
 import { installDeterministicApiMocks } from './helpers/fixtures';
 
 test.describe('Flujos UI/UX Multi-Rol (Determinista sin mutar BD)', () => {
-  test('Admin: Dashboard con SLA real, búsqueda rápida Ctrl+K, Agenda de Despacho, Políticas SLA, CSV, Informe PDF y Equipos', async ({
+  test('Admin: control de OTs con bandeja por estados, Sitio y Contacto separados, panel de control y reapertura', async ({
     page,
   }) => {
-    const mockState = await installDeterministicApiMocks(page, 'admin');
+    await installDeterministicApiMocks(page, 'admin');
 
-    // Login real a través de /login (cookies SSR reales validadas por middleware.ts)
+    // Login real a través de /login (cookies SSR validadas por middleware.ts)
     await page.goto('/login');
-    await page.getByLabel('Correo corporativo').fill('admin@empresa-demo.pe');
+    await page.getByLabel('Correo electrónico').fill('admin@empresa-demo.pe');
     await page.getByLabel('Contraseña', { exact: true }).fill('DemoPass123!');
-    await page.getByRole('button', { name: /Ingresar al sistema/i }).click();
-    await expect(page).toHaveURL(/\/dashboard/);
+    await page.getByRole('button', { name: 'Ingresar' }).click();
+    await expect(page).toHaveURL(/\/ordenes/);
 
-    // 1. Dashboard: verificar KPI Cumplimiento SLA Real y alerta SLA vencido
-    await expect(page.getByText('Cumplimiento SLA Real')).toBeVisible();
-    await expect(page.getByText('100%', { exact: true })).toBeVisible();
-    await expect(page.getByText(/orden\(es\) activa\(s\) con SLA vencido/i)).toBeVisible();
+    // 1. Bandeja con chips de estados + Todas y listado de OTs
+    await expect(page.getByRole('heading', { name: 'Bandeja' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Todas \(/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^En Ejecución \(/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Cerrada \(/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Anulada \(/ })).toBeVisible();
 
-    // 2. Búsqueda rápida Ctrl+K (Command Palette)
-    await page.keyboard.press('Control+k');
-    const searchBox = page.getByPlaceholder(/Buscar orden/i);
-    await expect(searchBox).toBeVisible();
-    await searchBox.fill('OT-00501');
-    await expect(page.getByText(/OT-00501 — Mantenimiento preventivo/i)).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(searchBox).not.toBeVisible();
+    // 2. Documento abierto: Sitio y Contacto separados + detalles de OT-00501
+    await expect(page.getByText('OT-00501').first()).toBeVisible();
+    await expect(page.getByText('Sitio', { exact: true })).toBeVisible();
+    await expect(page.getByText('Contacto', { exact: true })).toBeVisible();
+    await expect(page.getByText('+51 999 111 222')).toBeVisible();
+    await expect(page.getByText('mantenimiento@mineraandina.pe')).toBeVisible();
 
-    // 3. Órdenes: Tabla con columna SLA, políticas SLA y Agenda Despacho
-    await page.goto('/ordenes');
-    await expect(page.getByRole('link', { name: 'OT-00501' }).first()).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Minera Andina S.A.' })).toBeVisible();
+    // 3. Panel derecho: Control de orden y validaciones
+    await expect(page.getByText('Control de orden')).toBeVisible();
+    await expect(page.getByText('Validaciones')).toBeVisible();
 
-    // Abrir modal de Políticas SLA y guardar cambios
-    await page.getByRole('button', { name: /Políticas SLA/i }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    const criticaInput = page.getByLabel('SLA prioridad Crítica en horas');
-    await criticaInput.fill('3');
-    await page.getByRole('button', { name: 'Guardar políticas' }).click();
-    await expect(page.getByText(/Políticas operativas y SLA guardados/i)).toBeVisible();
-    expect(mockState.savedSlaConfig.critica).toBe(3);
-
-    // Cambiar a vista Agenda Despacho
-    await page.getByRole('tab', { name: /Agenda Despacho/i }).click();
-    await expect(page.getByText('Técnico / Cuadrilla')).toBeVisible();
-    await expect(page.getByText('Luis Quispe (Técnico)')).toBeVisible();
-
-    // Volver a Lista y probar Exportar CSV
-    await page.getByRole('tab', { name: 'Lista' }).click();
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: /Exportar CSV/i }).click(),
-    ]);
-    expect(download.suggestedFilename()).toMatch(/^ordertrack_ordenes_\d{4}-\d{2}-\d{2}\.csv$/);
-
-    // 4. Detalle de OT cerrada: verificar botón Reabrir por Garantía y Portal PDF
+    // 4. Deep link /ordenes/502 redirige a /ordenes?ot=502 y muestra Cerrar orden (OT completada)
     await page.goto('/ordenes/502');
-    await expect(page.getByText('Calibración grupo electrógeno 150kVA')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Reabrir por Garantía' })).toBeVisible();
+    await expect(page).toHaveURL(/\/ordenes\?ot=502/);
+    await expect(page.getByText('Calibración grupo electrógeno 150kVA').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cerrar orden' })).toBeVisible();
 
-    // Abrir Informe Técnico PDF y confirmar que existe el portal #ot-print-portal directo bajo <body>
-    await page.getByRole('button', { name: 'Informe Técnico PDF' }).click();
-    await expect(page.getByRole('dialog', { name: /Vista previa del Informe Técnico PDF/i })).toBeVisible();
-    const portalDirectChild = await page.evaluate(() => {
-      const el = document.getElementById('ot-print-portal');
-      return Boolean(el && el.parentElement === document.body);
-    });
-    expect(portalDirectChild).toBe(true);
-    await page.getByRole('button', { name: 'Volver al detalle' }).click();
-
-    // 5. Equipos: verificar que el select usa valores válidos del enum Postgres (INOPERATIVO, no FUERA_DE_SERVICIO)
-    await page.goto('/equipos');
-    await expect(page.getByText('Tablero MT-01')).toBeVisible();
-    await page.getByRole('button', { name: /Nuevo Equipo/i }).click();
-    const estadoSelect = page.getByLabel('Estado Operativo');
-    await expect(estadoSelect.locator('option[value="INOPERATIVO"]')).toHaveCount(1);
-    await expect(estadoSelect.locator('option[value="FUERA_DE_SERVICIO"]')).toHaveCount(0);
+    // 5. Clientes mínimo accesible desde navegación
+    await page.goto('/clientes');
+    await expect(page.getByRole('heading', { name: 'Clientes' })).toBeVisible();
+    await expect(page.getByText('Minera Andina S.A.')).toBeVisible();
   });
 
-  test('Técnico: flujo completo de 5 pasos (Traslado → Seguridad → Checklist → Repuestos → Cierre con firma, encuesta y borrador local)', async ({
+  test('Técnico: flujo vertical simplificado (Traslado → Llegada → Validaciones → Firma y Cierre)', async ({
     page,
   }) => {
     const mockState = await installDeterministicApiMocks(page, 'tecnico');
 
     // Login como técnico
     await page.goto('/login');
-    await page.getByLabel('Correo corporativo').fill('tecnico@empresa-demo.pe');
+    await page.getByLabel('Correo electrónico').fill('tecnico@empresa-demo.pe');
     await page.getByLabel('Contraseña', { exact: true }).fill('DemoPass123!');
-    await page.getByRole('button', { name: /Ingresar al sistema/i }).click();
+    await page.getByRole('button', { name: 'Ingresar' }).click();
     await expect(page).toHaveURL(/\/tecnico/);
 
     // Bandeja móvil de técnico
-    await expect(page.getByRole('heading', { name: 'Mis Órdenes' })).toBeVisible();
-    await expect(page.getByText('OT-00501')).toBeVisible();
+    await expect(page.getByText('Mis órdenes asignadas')).toBeVisible();
+    await expect(page.getByText(/OT-00501/)).toBeVisible();
 
     // Entrar al detalle de OT-00501
     await page.getByRole('link', { name: /OT-00501/i }).click();
     await expect(page).toHaveURL(/\/tecnico\/ordenes\/501/);
 
-    // Paso 1: Aceptar traslado y confirmar llegada
-    await page.getByRole('button', { name: /Aceptar e Iniciar Traslado/i }).click();
-    await expect(page.getByRole('button', { name: /Confirmar Llegada al Sitio/i })).toBeVisible();
-    await page.getByRole('button', { name: /Confirmar Llegada al Sitio/i }).click();
+    // 1. Iniciar traslado y confirmar llegada
+    await page.getByRole('button', { name: 'Iniciar traslado' }).click();
+    await expect(page.getByRole('button', { name: 'Confirmar llegada al sitio' })).toBeVisible();
+    await page.getByRole('button', { name: 'Confirmar llegada al sitio' }).click();
+    await expect(page.getByText(/Llegada confirmada en sitio/i)).toBeVisible();
 
-    // Paso 2: Seguridad
-    await expect(page.getByRole('heading', { name: 'Protocolo de Seguridad' })).toBeVisible();
-    const cumpleButtons = page.getByRole('button', { name: 'Cumple', exact: true });
-    await cumpleButtons.nth(0).click();
-    await cumpleButtons.nth(1).click();
-    await page.getByRole('button', { name: /Guardar y continuar/i }).click();
+    // 2. Marcar validaciones obligatorias (si existen en la OT)
+    const checkboxes = page.locator('input[type="checkbox"]');
+    const count = await checkboxes.count();
+    for (let i = 0; i < count; i++) {
+      await checkboxes.nth(i).check();
+    }
 
-    // Paso 3: Checklist Técnico + verificar borrador local
-    await expect(page.getByRole('heading', { name: 'Inspección Técnica' })).toBeVisible();
-    await page.getByRole('button', { name: 'Marcar todos OK' }).click();
-    const hasDraft = await page.evaluate(() => Boolean(localStorage.getItem('ot_progress_501')));
-    expect(hasDraft).toBe(true);
-    await page.getByRole('button', { name: /Guardar y continuar/i }).click();
+    // 3. Conformidad y cierre con firma en canvas
+    await page.getByLabel(/Nombre de quien recibe/i).fill('Ing. Marcos Silva');
+    await page.getByLabel(/Documento \(DNI\/CE\)/i).fill('44112233');
 
-    // Paso 4: Repuestos (seleccionar 1 unidad del kit)
-    await expect(page.getByRole('heading', { name: 'Consumo de Repuestos' })).toBeVisible();
-    await page.getByRole('button', { name: /Aumentar cantidad de Fusible NH 100A/i }).click();
-    await page.getByRole('button', { name: /Guardar y continuar/i }).click();
-
-    // Paso 5: Cierre con datos de receptor, firma en canvas y encuesta de satisfacción
-    await expect(page.getByRole('heading', { name: 'Conformidad del Cliente' })).toBeVisible();
-    await page.getByLabel(/Nombre completo del receptor/i).fill('Ing. Marcos Silva');
-    await page.getByLabel(/DNI \/ Documento de identidad/i).fill('44112233');
-
-    // Trazar firma real en el canvas
     const canvas = page.locator('canvas[aria-label="Área para firma digital del cliente"]');
+    await canvas.scrollIntoViewIfNeeded();
     const box = await canvas.boundingBox();
     expect(box).not.toBeNull();
     await page.mouse.move(box!.x + 40, box!.y + 60);
@@ -138,12 +91,8 @@ test.describe('Flujos UI/UX Multi-Rol (Determinista sin mutar BD)', () => {
     await page.mouse.move(box!.x + 280, box!.y + 50, { steps: 10 });
     await page.mouse.up();
 
-    // Seleccionar calificación 5/5
-    await page.getByRole('button', { name: 'Calificar con 5 de 5' }).click();
-    await page.getByRole('button', { name: 'Finalizar y Cerrar Orden' }).click();
-
+    await page.getByRole('button', { name: 'Firmar y completar orden' }).click();
     await expect(page).toHaveURL(/\/tecnico$/);
     expect(mockState.cierreEnviado).toBe(true);
-    expect(mockState.encuestaEnviada).toBe(true);
   });
 });

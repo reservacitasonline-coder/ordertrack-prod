@@ -16,7 +16,7 @@ const TRANSITIONS: Record<string, string[]> = {
   PRECIERRE: ['EN_EJECUCION', 'COMPLETADA', 'ANULADA'],
   COMPLETADA: ['CERRADA', 'EN_EJECUCION'],
   CERRADA: ['EN_EJECUCION'],
-  ANULADA: [],
+  ANULADA: ['EN_REVISION', 'RECIBIDA', 'PROGRAMADA'],
 }
 
 // Technicians cannot bypass /api/tecnico/ordenes/[id]/cerrar to reach COMPLETADA

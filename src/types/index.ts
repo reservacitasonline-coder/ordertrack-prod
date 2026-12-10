@@ -67,6 +67,7 @@ export interface ClienteResumen {
   empresa_id: number;
   nombre: string;
   ruc: string;
+  email?: string | null;
   telefono?: string | null;
   direccion?: string | null;
   contrato?: ContratoCliente | null;

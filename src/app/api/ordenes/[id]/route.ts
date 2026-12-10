@@ -3,7 +3,7 @@ import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
 import { OT_CAMPOS_EDITAR, pickCampos, validarRefsOT } from '../../_lib/ordenes'
 
 const OT_SELECT =
-  '*, cliente:clientes(id,nombre,ruc,telefono), canal:canal_ingreso(id,nombre), tecnico_asignado:usuarios!tecnico_asignado_id(id,nombre,email), plantilla:plantillas_trabajo!plantilla_id(id,titulo,tiempo_estimado_minutos,items:plantilla_items(*),plantilla_items(*)), ot_plantillas:ot_plantillas_association(plantilla:plantillas_trabajo(id,titulo,tiempo_estimado_minutos,items:plantilla_items(*)))'
+  '*, cliente:clientes(id,nombre,ruc,telefono,email), canal:canal_ingreso(id,nombre), tecnico_asignado:usuarios!tecnico_asignado_id(id,nombre,email), plantilla:plantillas_trabajo!plantilla_id(id,titulo,tiempo_estimado_minutos,items:plantilla_items(*),plantilla_items(*)), ot_plantillas:ot_plantillas_association(plantilla:plantillas_trabajo(id,titulo,tiempo_estimado_minutos,items:plantilla_items(*)))'
 
 function normalizeOTDetail(row: Record<string, unknown>) {
   const assoc = Array.isArray(row.ot_plantillas) ? row.ot_plantillas : []
