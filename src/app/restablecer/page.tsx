@@ -26,12 +26,14 @@ export default function RestablecerPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col justify-center items-center min-h-screen bg-zinc-50 px-4">
-      <div className="w-full max-w-md bg-white border border-zinc-200/80 rounded-2xl p-6 md:p-8 shadow-md">
-        <h3 className="text-sm font-semibold text-zinc-900 mb-5">Nueva contraseña</h3>
+    <main className="flex-1 flex flex-col justify-center items-center min-h-screen bg-[#FAF9F6] px-5">
+      <div className="w-full max-w-[390px] bg-white border border-[#E9E6E0] rounded-[14px] p-7 shadow-card-soft">
+        <h1 className="text-[16px] font-semibold text-[#121A19] mb-4">Nueva contraseña</h1>
         <form onSubmit={guardar} className="flex flex-col gap-4">
           {error && (
-            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>
+            <div className="p-3 rounded-[11px] bg-[#FFF5DC] border border-[#F2DCA6] text-[13px] text-[#B3412F]">
+              {error}
+            </div>
           )}
           <Input
             label="Nueva contraseña"
@@ -54,6 +56,6 @@ export default function RestablecerPage() {
           </Button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

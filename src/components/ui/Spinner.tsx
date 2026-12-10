@@ -6,11 +6,11 @@ interface SpinnerProps {
   className?: string;
 }
 
-export const Spinner: React.FC<SpinnerProps> = ({ size = 'md', color = 'text-teal-600', className = '' }) => {
+export const Spinner: React.FC<SpinnerProps> = ({ size = 'md', color = 'text-[#0D6A66]', className = '' }) => {
   const sizes = {
     sm: 'h-4 w-4 stroke-2',
-    md: 'h-8 w-8 stroke-2',
-    lg: 'h-12 w-12 stroke-[2.5]',
+    md: 'h-7 w-7 stroke-2',
+    lg: 'h-10 w-10 stroke-[2.5]',
   };
 
   return (

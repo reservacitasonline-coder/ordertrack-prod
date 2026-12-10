@@ -3,9 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/layout/Sidebar';
-import { TopBar } from '@/components/layout/TopBar';
 import { BottomNav } from '@/components/layout/BottomNav';
-import { CommandPalette } from '@/components/layout/CommandPalette';
 import { ToastProvider } from '@/components/ui/ToastProvider';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import { Spinner } from '@/components/ui/Spinner';
@@ -69,9 +67,9 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
 
   if (isLoading || !user) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center">
+      <div className="min-h-screen bg-[#FAF9F6] flex flex-col justify-center items-center">
         <Spinner size="lg" />
-        <span className="text-xs text-zinc-500 font-medium mt-3">Validando credenciales...</span>
+        <span className="text-[13px] text-[#6B7472] font-medium mt-3">Validando sesión...</span>
       </div>
     );
   }
@@ -80,32 +78,20 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
     <AuthContext.Provider value={{ user, fullProfile, refreshProfile: fetchFullProfile }}>
       <ToastProvider>
         <ConfirmProvider>
-          <div className="flex h-screen bg-slate-50 overflow-hidden">
-            {/* Persistent Left Sidebar */}
+          <div className="flex h-screen bg-[#FAF9F6] text-[#121A19] overflow-hidden">
+            {/* Persistent 64px Left Rail */}
             <div className="hidden md:flex shrink-0">
               <Sidebar />
             </div>
 
-            {/* Right Main Panel */}
-            <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-              {/* Persistent Header */}
-              <div className="fixed top-0 left-0 right-0 md:static z-30 shrink-0">
-                <TopBar />
-              </div>
-
-              {/* Scrolling Main Content */}
-              <main className="flex-1 overflow-y-auto pt-20 pb-24 md:py-7 px-4 md:px-8">
-                <div className="max-w-7xl mx-auto flex flex-col gap-6">
-                  {children}
-                </div>
-              </main>
-
-              {/* Mobile Bottom Navigation Bar */}
-              <BottomNav />
+            {/* Main Content Area (full bleed so /ordenes owns its 3 columns cleanly) */}
+            <div className="flex-1 flex flex-col min-w-0 overflow-hidden pb-14 md:pb-0">
+              {children}
             </div>
-          </div>
 
-          <CommandPalette />
+            {/* Mobile Bottom Navigation */}
+            <BottomNav />
+          </div>
         </ConfirmProvider>
       </ToastProvider>
     </AuthContext.Provider>

@@ -41,16 +41,12 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
       setError(null);
       setIsLoading(true);
       try {
-        const reqs: [
-          Promise<{ id: number; nombre: string; email: string }[]>,
-          Promise<OrdenTrabajo[] | null>
-        ] = [
+        const [resTecs, resOts] = await Promise.all([
           apiFetch<{ id: number; nombre: string; email: string }[]>(
             `/usuarios/tecnicos?empresa_id=${empresaId}`
           ),
           ordenesProp ? Promise.resolve(null) : apiFetch<OrdenTrabajo[]>('/ordenes?page_size=100').catch(() => []),
-        ];
-        const [resTecs, resOts] = await Promise.all(reqs);
+        ]);
         if (active) {
           setTecnicos(resTecs || []);
           if (resOts) setOrdenesLocal(Array.isArray(resOts) ? resOts : []);
@@ -74,13 +70,10 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
 
     setIsLoading(true);
     setError(null);
-
     try {
       await apiFetch(`/ordenes/${otId}/asignar`, {
         method: 'POST',
-        body: JSON.stringify({
-          tecnico_asignado_id: Number(tecnicoId),
-        }),
+        body: JSON.stringify({ tecnico_asignado_id: Number(tecnicoId) }),
       });
       toast.success('Técnico asignado correctamente.');
       onSuccess();
@@ -103,12 +96,8 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
       if (!tid || CLOSED.has(ot.estado)) continue;
       const curr = stats.get(tid) ?? { hoy: 0, activas: 0, enCampo: false };
       curr.activas += 1;
-      if (ot.fecha_programada && ot.fecha_programada.startsWith(todayIso)) {
-        curr.hoy += 1;
-      }
-      if (ot.estado === 'EN_EJECUCION') {
-        curr.enCampo = true;
-      }
+      if (ot.fecha_programada && ot.fecha_programada.startsWith(todayIso)) curr.hoy += 1;
+      if (ot.estado === 'EN_EJECUCION') curr.enCampo = true;
       stats.set(tid, curr);
     }
 
@@ -121,10 +110,9 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
       })
       .map((t) => {
         const s = stats.get(t.id) ?? { hoy: 0, activas: 0, enCampo: false };
-        const estadoTxt = s.enCampo ? 'En campo' : 'Disponible';
         return {
           value: t.id,
-          label: `${t.nombre} — ${s.hoy} hoy · ${s.activas} activas (${estadoTxt})`,
+          label: `${t.nombre} — ${s.activas} activas (${s.enCampo ? 'En campo' : 'Disponible'})`,
         };
       });
   }, [tecnicos, ordenesProp, ordenesLocal]);
@@ -133,7 +121,7 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Asignar Técnico de Campo"
+      title="Asignar técnico"
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={isLoading}>
@@ -146,19 +134,19 @@ export const AsignarModal: React.FC<AsignarModalProps> = ({
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-xs text-zinc-500 leading-relaxed">
-          Seleccione un técnico activo de su cuadrilla para asignarle esta Orden de Trabajo.
+        <p className="text-[13px] text-[#6B7472] leading-relaxed">
+          Seleccione un técnico activo para asignarle esta orden de trabajo.
         </p>
 
         {error && (
-          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-medium">
+          <div role="alert" className="p-3 bg-[#FFF5DC] border border-[#F2DCA6] rounded-[11px] text-[13px] text-[#B3412F] font-medium">
             {error}
           </div>
         )}
 
         {tecnicos.length === 0 && !isLoading ? (
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 font-medium leading-relaxed">
-            No hay técnicos activos registrados para esta empresa. Cree cuentas con rol Técnico desde la sección Gestionar Usuarios.
+          <div className="p-3 bg-[#FFF5DC] border border-[#F2DCA6] rounded-[11px] text-[13px] text-[#B26B12]">
+            No hay técnicos activos registrados. Cree uno desde Usuarios.
           </div>
         ) : (
           <Select

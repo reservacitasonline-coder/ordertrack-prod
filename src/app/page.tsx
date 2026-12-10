@@ -10,7 +10,7 @@ export default function Home() {
 
   useEffect(() => {
     fetch('/api/auth/me')
-      .then(r => r.ok ? r.json() : null)
+      .then((r) => (r.ok ? r.json() : null))
       .then((user: CurrentUser | null) => {
         if (!user) {
           router.replace('/login');
@@ -21,17 +21,18 @@ export default function Home() {
             ? '/empresas'
             : user.rol === 'tecnico'
               ? '/tecnico'
-              : user.rol === 'operador'
-                ? '/ordenes'
-                : '/dashboard';
+              : '/ordenes';
         router.replace(dest);
+      })
+      .catch(() => {
+        router.replace('/login');
       });
   }, [router]);
 
   return (
-    <div className="flex-1 flex flex-col justify-center items-center min-h-screen bg-zinc-50">
+    <div className="flex-1 flex flex-col justify-center items-center min-h-screen bg-[#FAF9F6]">
       <Spinner size="lg" />
-      <span className="text-xs text-zinc-400 font-medium mt-3">Redirigiendo...</span>
+      <span className="text-xs text-[#6B7472] font-medium mt-3">Redirigiendo...</span>
     </div>
   );
 }

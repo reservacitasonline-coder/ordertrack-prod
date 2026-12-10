@@ -1,315 +1,249 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../layout';
-import { Card } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { Modal } from '@/components/ui/Modal';
-import { EditarClienteModal } from '@/components/clientes/EditarClienteModal';
+import { useToast } from '@/components/ui/ToastProvider';
 import { apiFetch } from '@/lib/api';
 import { Cliente } from '@/types';
 
 export default function ClientesPage() {
   const router = useRouter();
   const { user } = useAuth();
+  const toast = useToast();
+
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [busqueda, setBusqueda] = useState('');
 
-  useEffect(() => {
-    if (user && user.rol === 'superadmin') {
-      router.replace('/dashboard');
-    }
-  }, [user, router]);
-
-  // Modal registration state
-  const [isOpen, setIsOpen] = useState(false);
-  const [clienteParaEditar, setClienteParaEditar] = useState<Cliente | null>(null);
+  // Create / Edit modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Cliente | null>(null);
   const [nombre, setNombre] = useState('');
   const [ruc, setRuc] = useState('');
   const [email, setEmail] = useState('');
   const [telefono, setTelefono] = useState('');
-  const [crearLoading, setCrearLoading] = useState(false);
-  const [crearError, setCrearError] = useState<string | null>(null);
+  const [activo, setActivo] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const fetchClientes = useCallback(async () => {
+  const loadClientes = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await apiFetch<Cliente[]>('/clientes');
-      setClientes(data);
+      setClientes(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al cargar clientes');
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los clientes.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    Promise.resolve().then(() => {
-      fetchClientes();
-    });
-  }, [fetchClientes]);
+    if (user && user.rol === 'tecnico') {
+      router.replace('/tecnico');
+      return;
+    }
+    Promise.resolve().then(() => loadClientes());
+  }, [user, router, loadClientes]);
 
-  const handleCrearCliente = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!nombre || !ruc) {
-      setCrearError('Nombre y RUC son campos obligatorios');
+  const openCreate = () => {
+    setEditing(null);
+    setNombre('');
+    setRuc('');
+    setEmail('');
+    setTelefono('');
+    setActivo(true);
+    setFormError(null);
+    setModalOpen(true);
+  };
+
+  const openEdit = (c: Cliente) => {
+    setEditing(c);
+    setNombre(c.nombre);
+    setRuc(c.ruc || '');
+    setEmail(c.email || '');
+    setTelefono(c.telefono || '');
+    setActivo(c.activo !== false);
+    setFormError(null);
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!nombre.trim() || !ruc.trim()) {
+      setFormError('Nombre y RUC son obligatorios.');
       return;
     }
 
-    setCrearLoading(true);
-    setCrearError(null);
-
+    setSaving(true);
+    setFormError(null);
     try {
-      await apiFetch<Cliente>('/clientes', {
-        method: 'POST',
-        body: JSON.stringify({
-          nombre,
-          ruc,
-          email: email.trim() || undefined,
-          telefono: telefono.trim() || undefined,
-          activo: true,
-        }),
-      });
-
-      // Reset form
-      setNombre('');
-      setRuc('');
-      setEmail('');
-      setTelefono('');
-      setIsOpen(false);
-
-      // Refresh list
-      fetchClientes();
+      if (editing) {
+        await apiFetch(`/clientes/${editing.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            nombre: nombre.trim(),
+            ruc: ruc.trim(),
+            email: email.trim() || null,
+            telefono: telefono.trim() || null,
+            activo,
+          }),
+        });
+        toast.success('Cliente actualizado.');
+      } else {
+        await apiFetch('/clientes', {
+          method: 'POST',
+          body: JSON.stringify({
+            nombre: nombre.trim(),
+            ruc: ruc.trim(),
+            email: email.trim() || undefined,
+            telefono: telefono.trim() || undefined,
+            activo: true,
+          }),
+        });
+        toast.success('Cliente registrado.');
+      }
+      setModalOpen(false);
+      await loadClientes();
     } catch (err) {
-      setCrearError(err instanceof Error ? err.message : 'Error al registrar cliente');
+      setFormError(err instanceof Error ? err.message : 'Error al guardar cliente.');
     } finally {
-      setCrearLoading(false);
+      setSaving(false);
     }
   };
 
-  const isAdmin = user?.rol === 'admin' || user?.rol === 'superadmin';
-  const [busqueda, setBusqueda] = useState('');
-  const [filtroEstado, setFiltroEstado] = useState<'todos' | 'activos' | 'inactivos'>('todos');
-
-  const clientesFiltrados = clientes.filter((c) => {
-    if (filtroEstado === 'activos' && !c.activo) return false;
-    if (filtroEstado === 'inactivos' && c.activo) return false;
+  const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      c.nombre.toLowerCase().includes(q) ||
-      (c.ruc || '').toLowerCase().includes(q) ||
-      (c.email || '').toLowerCase().includes(q)
+    if (!q) return clientes;
+    return clientes.filter(
+      (c) =>
+        c.nombre.toLowerCase().includes(q) ||
+        (c.ruc || '').toLowerCase().includes(q) ||
+        (c.email || '').toLowerCase().includes(q)
     );
-  });
-
-  if (loading) {
-    return (
-      <div className="flex-1 flex flex-col justify-center items-center py-20">
-        <Spinner size="lg" />
-        <span className="text-xs text-zinc-500 font-medium mt-3">Cargando catálogo de clientes...</span>
-      </div>
-    );
-  }
-
-  if (error) {
-    return <ErrorMessage message={error} retry={fetchClientes} />;
-  }
+  }, [clientes, busqueda]);
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Title & Action Button */}
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-xl font-bold text-zinc-950">Clientes & Contratos</h1>
-          <p className="text-xs text-zinc-500 mt-1">
-            Clientes que envían OTs y sus respectivas matrices de equivalencias de prioridad.
-          </p>
-        </div>
-        {isAdmin && (
-          <Button onClick={() => setIsOpen(true)}>
-            <svg className="w-4 h-4 mr-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-            </svg>
-            Nuevo Cliente
-          </Button>
+    <div className="flex-1 overflow-y-auto bg-[#FAF9F6]">
+      <div className="max-w-4xl mx-auto px-6 py-7 flex flex-col gap-5">
+        <header className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[#E9E6E0]">
+          <div>
+            <h1 className="text-[20px] font-semibold text-[#121A19]">Clientes</h1>
+            <p className="text-[13px] text-[#6B7472] mt-0.5">
+              Directorio mínimo de clientes para asignar órdenes de trabajo.
+            </p>
+          </div>
+          <Button onClick={openCreate}>+ Nuevo cliente</Button>
+        </header>
+
+        <input
+          type="search"
+          value={busqueda}
+          onChange={(e) => setBusqueda(e.target.value)}
+          placeholder="Buscar por nombre, RUC o correo..."
+          className="w-full max-w-sm px-3 py-2 text-[13.5px] bg-white border border-[#E9E6E0] rounded-[9px] placeholder-[#9AA19F] focus:outline-none focus:ring-2 focus:ring-[#0D6A66]"
+        />
+
+        {loading ? (
+          <div className="py-12 flex justify-center">
+            <Spinner size="md" />
+          </div>
+        ) : error ? (
+          <ErrorMessage message={error} retry={loadClientes} />
+        ) : filtrados.length === 0 ? (
+          <div className="bg-white border border-[#E9E6E0] rounded-[14px] p-10 text-center">
+            <p className="text-[14px] font-medium text-[#121A19]">Sin clientes registrados</p>
+            <p className="text-[13px] text-[#9AA19F] mt-1">Crea tu primer cliente para emitir órdenes.</p>
+          </div>
+        ) : (
+          <div className="bg-white border border-[#E9E6E0] rounded-[14px] overflow-hidden shadow-card-soft">
+            <table className="w-full text-left border-collapse text-[13.5px]">
+              <thead>
+                <tr className="border-b border-[#E9E6E0] bg-[#FAF9F6] text-[12px] text-[#6B7472]">
+                  <th className="py-3 px-4 font-medium">Cliente</th>
+                  <th className="py-3 px-4 font-medium">RUC</th>
+                  <th className="py-3 px-4 font-medium hidden sm:table-cell">Contacto</th>
+                  <th className="py-3 px-4 font-medium">Estado</th>
+                  <th className="py-3 px-4 font-medium text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E9E6E0]">
+                {filtrados.map((c) => (
+                  <tr key={c.id} className="hover:bg-[#FAF9F6]/60 transition-colors">
+                    <td className="py-3 px-4 font-medium text-[#121A19]">{c.nombre}</td>
+                    <td className="py-3 px-4 text-[#6B7472] tabular-nums">{c.ruc || '—'}</td>
+                    <td className="py-3 px-4 text-[#6B7472] hidden sm:table-cell">
+                      {c.telefono || c.email || '—'}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="inline-flex items-center gap-1.5 text-[12.5px]">
+                        <span className={`w-2 h-2 rounded-full ${c.activo !== false ? 'bg-[#0D6A66]' : 'bg-[#9AA19F]'}`} />
+                        {c.activo !== false ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(c)}
+                        className="text-[12.5px] font-medium text-[#0D6A66] hover:text-[#0B4F4C] cursor-pointer"
+                      >
+                        Editar
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
-      {/* Buscador y filtro */}
-      {clientes.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <input
-            type="search"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar cliente por nombre, RUC o correo..."
-            className="flex-1 min-w-[220px] max-w-md h-10 px-3.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-xl placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-teal-500"
-          />
-          <select
-            value={filtroEstado}
-            onChange={(e) => setFiltroEstado(e.target.value as 'todos' | 'activos' | 'inactivos')}
-            aria-label="Filtrar clientes por estado"
-            className="h-10 px-3 text-xs font-medium text-zinc-800 bg-white border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 cursor-pointer"
-          >
-            <option value="todos">Todos ({clientes.length})</option>
-            <option value="activos">Activos</option>
-            <option value="inactivos">Inactivos</option>
-          </select>
-        </div>
-      )}
-
-      {/* Grid listing */}
-      {clientes.length === 0 ? (
-        <EmptyState
-          title="Sin Clientes Registrados"
-          description="Aún no se han registrado clientes para su empresa contratista."
-        />
-      ) : clientesFiltrados.length === 0 ? (
-        <EmptyState
-          title="Sin coincidencias"
-          description="No se encontraron clientes con los filtros aplicados."
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {clientesFiltrados.map((c) => (
-            <Card key={c.id} className="flex flex-col justify-between gap-4">
-              <div className="flex flex-col gap-1.5">
-                <div className="flex justify-between items-start gap-3">
-                  <h3 className="text-sm font-semibold text-zinc-900 leading-tight truncate" title={c.nombre}>
-                    {c.nombre}
-                  </h3>
-                  <Badge
-                    bg={c.activo ? 'bg-emerald-50' : 'bg-zinc-100'}
-                    text={c.activo ? 'text-emerald-700' : 'text-zinc-500'}
-                    border={c.activo ? 'border-emerald-200' : 'border-zinc-200'}
-                    className="shrink-0"
-                  >
-                    {c.activo ? 'Activo' : 'Inactivo'}
-                  </Badge>
-                </div>
-                <span className="text-[11px] text-zinc-500 font-mono">RUC: {c.ruc}</span>
-                {c.contrato?.sla_horas_comprometido && (
-                  <span className="inline-flex self-start mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200 tabular-nums">
-                    SLA Contrato: {c.contrato.sla_horas_comprometido}h
-                  </span>
-                )}
-
-                <div className="flex flex-col gap-1 mt-2 text-xs text-zinc-500">
-                  <div className="flex items-center gap-1.5">
-                    <svg className="w-3.5 h-3.5 stroke-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                    </svg>
-                    <span className="truncate">{c.email || 'Sin correo registrado'}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <svg className="w-3.5 h-3.5 stroke-zinc-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.94.725l.548 2.2a1 1 0 01-.321.988l-1.305.98a10.582 10.582 0 004.872 4.872l.98-1.305a1 1 0 01.988-.321l2.2.548a1 1 0 01.725.94V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                    </svg>
-                    <span>{c.telefono || 'Sin teléfono registrado'}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-zinc-100 pt-3 flex items-center justify-between gap-2">
-                <Link
-                  href={`/clientes/${c.id}`}
-                  className="text-xs text-teal-600 hover:text-teal-700 font-bold border border-teal-100 hover:bg-teal-50 px-2.5 py-1.5 rounded-lg transition-all"
-                >
-                  Ficha & Contrato →
-                </Link>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setClienteParaEditar(c)}
-                    className="text-xs text-zinc-700 hover:text-zinc-950 font-medium border border-zinc-200 hover:bg-zinc-50 px-2.5 py-1.5 rounded-lg transition-all cursor-pointer"
-                  >
-                    Editar
-                  </button>
-                )}
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {/* Edit Modal (Admin only) */}
-      {isAdmin && clienteParaEditar && (
-        <EditarClienteModal
-          isOpen={!!clienteParaEditar}
-          onClose={() => setClienteParaEditar(null)}
-          cliente={clienteParaEditar}
-          onSuccess={fetchClientes}
-        />
-      )}
-
-      {/* Creation Modal */}
-      {isOpen && (
-        <Modal
-          isOpen={isOpen}
-          onClose={() => setIsOpen(false)}
-          title="Agregar Nuevo Cliente"
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setIsOpen(false)} disabled={crearLoading}>
-                Cancelar
-              </Button>
-              <Button onClick={handleCrearCliente} isLoading={crearLoading}>
-                Guardar Cliente
-              </Button>
-            </>
-          }
-        >
-          <form onSubmit={handleCrearCliente} className="flex flex-col gap-4">
-            {crearError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-medium">
-                {crearError}
-              </div>
-            )}
-
-            <Input
-              label="Nombre del Cliente / Razón Social (Requerido)"
-              placeholder="Ej: Banco de la Nación"
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              required
-            />
-
-            <Input
-              label="RUC del Cliente (Requerido)"
-              placeholder="Ej: 20123456789"
-              value={ruc}
-              onChange={(e) => setRuc(e.target.value)}
-              required
-              maxLength={20}
-            />
-
-            <Input
-              label="Correo de Contacto"
-              type="email"
-              placeholder="contacto@cliente.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-
-            <Input
-              label="Teléfono de Contacto"
-              placeholder="Ej: +51 999 888 777"
-              value={telefono}
-              onChange={(e) => setTelefono(e.target.value)}
-            />
-          </form>
-        </Modal>
-      )}
+      <Modal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? 'Editar cliente' : 'Nuevo cliente'}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button onClick={() => handleSave()} isLoading={saving}>
+              {editing ? 'Guardar cambios' : 'Crear cliente'}
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleSave} className="flex flex-col gap-4">
+          {formError && (
+            <div role="alert" className="p-3 bg-[#FFF5DC] border border-[#F2DCA6] rounded-[11px] text-[13px] text-[#B3412F] font-medium">
+              {formError}
+            </div>
+          )}
+          <Input label="Nombre / Razón social *" value={nombre} onChange={(e) => setNombre(e.target.value)} required />
+          <Input label="RUC *" value={ruc} onChange={(e) => setRuc(e.target.value)} required />
+          <Input label="Correo" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input label="Teléfono" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
+          {editing && (
+            <label className="flex items-center gap-2 text-[13px] text-[#121A19] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={activo}
+                onChange={(e) => setActivo(e.target.checked)}
+                className="accent-[#0D6A66]"
+              />
+              Cliente activo
+            </label>
+          )}
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -14,6 +14,7 @@ interface TransicionModalProps {
   onClose: () => void;
   otId: number;
   estadoActual: EstadoOT;
+  estadoInicial?: EstadoOT;
   onSuccess: () => void;
 }
 
@@ -22,6 +23,7 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
   onClose,
   otId,
   estadoActual,
+  estadoInicial,
   onSuccess,
 }) => {
   const toast = useToast();
@@ -33,11 +35,11 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     Promise.resolve().then(() => {
-      setNuevoEstado('');
+      setNuevoEstado(estadoInicial || '');
       setComentario('');
       setError(null);
     });
-  }, [isOpen, estadoActual, otId]);
+  }, [isOpen, estadoActual, estadoInicial, otId]);
 
   const transiciones = TRANSICIONES_PERMITIDAS[estadoActual] || [];
   const requiereMotivo = ESTADOS_REQUIEREN_MOTIVO.includes(nuevoEstado as EstadoOT);
@@ -54,7 +56,6 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
 
     setIsLoading(true);
     setError(null);
-
     try {
       await apiFetch(`/ordenes/${otId}/transicion`, {
         method: 'POST',
@@ -67,7 +68,7 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
       onSuccess();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al transicionar el estado.');
+      setError(err instanceof Error ? err.message : 'Error al cambiar el estado.');
     } finally {
       setIsLoading(false);
     }
@@ -100,20 +101,19 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="text-xs text-zinc-500 leading-relaxed">
-          Estado actual:{' '}
-          <span className="font-semibold text-zinc-900">{ESTADO_LABELS[estadoActual]}</span>.
+        <p className="text-[13px] text-[#6B7472]">
+          Estado actual: <span className="font-semibold text-[#121A19]">{ESTADO_LABELS[estadoActual]}</span>
         </p>
 
         {error && (
-          <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-medium">
+          <div role="alert" className="p-3 bg-[#FFF5DC] border border-[#F2DCA6] rounded-[11px] text-[13px] text-[#B3412F] font-medium">
             {error}
           </div>
         )}
 
         {transiciones.length === 0 ? (
-          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 font-medium leading-relaxed">
-            No se permiten transiciones desde este estado final ({ESTADO_LABELS[estadoActual]}).
+          <div className="p-3 bg-[#FFF5DC] border border-[#F2DCA6] rounded-[11px] text-[13px] text-[#B26B12]">
+            No hay transiciones disponibles desde {ESTADO_LABELS[estadoActual]}.
           </div>
         ) : (
           <>
@@ -129,7 +129,7 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
             />
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-zinc-600">
+              <label className="text-[12px] font-medium text-[#6B7472]">
                 {requiereMotivo ? 'Motivo obligatorio *' : 'Comentario de auditoría (opcional)'}
               </label>
               <textarea
@@ -138,10 +138,10 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
                 onChange={(e) => setComentario(e.target.value)}
                 placeholder={
                   requiereMotivo
-                    ? 'Explique el motivo de la pausa, rechazo o anulación...'
-                    : 'Describa brevemente el contexto del cambio...'
+                    ? 'Indique el motivo del cambio...'
+                    : 'Contexto breve para el registro de auditoría...'
                 }
-                className="w-full px-3 py-2 text-sm text-zinc-800 bg-white border border-zinc-200 rounded-lg placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent"
+                className="w-full px-3 py-2 text-[14px] text-[#121A19] bg-white border border-[#E9E6E0] rounded-[9px] placeholder-[#9AA19F] focus:outline-none focus:ring-2 focus:ring-[#0D6A66] focus:border-transparent resize-none"
               />
             </div>
           </>

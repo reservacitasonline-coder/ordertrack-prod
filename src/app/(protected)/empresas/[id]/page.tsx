@@ -84,7 +84,7 @@ export default function EmpresaDetallePage({ params }: { params: Promise<{ id: s
   useEffect(() => {
     // Role guard check
     if (user && user.rol !== 'superadmin') {
-      router.replace('/dashboard');
+      router.replace(user.rol === 'tecnico' ? '/tecnico' : '/ordenes');
       return;
     }
 
@@ -269,7 +269,8 @@ export default function EmpresaDetallePage({ params }: { params: Promise<{ id: s
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex-1 overflow-y-auto bg-[#FAF9F6]">
+      <div className="max-w-5xl mx-auto px-6 py-7 flex flex-col gap-6">
       {/* Back button */}
       <div>
         <Link
@@ -590,6 +591,7 @@ export default function EmpresaDetallePage({ params }: { params: Promise<{ id: s
           </form>
         </Modal>
       )}
+      </div>
     </div>
   );
 }

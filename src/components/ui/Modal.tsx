@@ -72,26 +72,23 @@ export const Modal: React.FC<ModalProps> = ({
       aria-modal="true"
       aria-labelledby={titleId}
     >
-      {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-zinc-950/45 backdrop-blur-xs transition-opacity animate-fade-in"
+        className="fixed inset-0 bg-[#121A19]/35 backdrop-blur-[2px] animate-fade-soft"
         onClick={handleCloseAttempt}
       />
 
-      {/* Modal Content */}
       <div
-        className={`relative bg-white border border-zinc-200 rounded-2xl shadow-xl z-10 w-full ${SIZE_CLASSES[size]} overflow-hidden flex flex-col max-h-[90vh] animate-slide-up`}
+        className={`relative bg-white border border-[#E9E6E0] rounded-[14px] shadow-doc z-10 w-full ${SIZE_CLASSES[size]} overflow-hidden flex flex-col max-h-[90vh] animate-pop`}
       >
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-zinc-100 flex items-center justify-between gap-3 shrink-0">
-          <h3 id={titleId} className="text-sm font-semibold text-zinc-900 truncate">
+        <div className="px-5 py-4 border-b border-[#E9E6E0] flex items-center justify-between gap-3 shrink-0">
+          <h3 id={titleId} className="text-[15px] font-semibold text-[#121A19] truncate">
             {title}
           </h3>
           <button
             type="button"
             onClick={handleCloseAttempt}
             aria-label="Cerrar diálogo"
-            className="text-zinc-400 hover:text-zinc-700 rounded-lg p-1.5 hover:bg-zinc-100 transition-colors cursor-pointer"
+            className="text-[#9AA19F] hover:text-[#121A19] rounded-[9px] p-1.5 hover:bg-[#FAF9F6] transition-colors duration-150 cursor-pointer"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -99,17 +96,16 @@ export const Modal: React.FC<ModalProps> = ({
           </button>
         </div>
 
-        {/* Inline Discard Confirmation Banner */}
         {confirmDiscard && (
-          <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-3 shrink-0">
-            <span className="text-xs font-medium text-amber-900">
+          <div className="px-5 py-3 bg-[#FFF5DC] border-b border-[#F2DCA6] flex items-center justify-between gap-3 shrink-0">
+            <span className="text-xs font-medium text-[#B26B12]">
               Hay cambios sin guardar. ¿Descartar y cerrar?
             </span>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setConfirmDiscard(false)}
-                className="px-2.5 py-1 text-xs font-medium text-zinc-700 bg-white border border-zinc-200 rounded-md hover:bg-zinc-50 cursor-pointer"
+                className="px-2.5 py-1 text-xs font-medium text-[#121A19] bg-white border border-[#E9E6E0] rounded-[9px] hover:bg-[#FAF9F6] cursor-pointer"
               >
                 Seguir editando
               </button>
@@ -119,7 +115,7 @@ export const Modal: React.FC<ModalProps> = ({
                   setConfirmDiscard(false);
                   onClose();
                 }}
-                className="px-2.5 py-1 text-xs font-semibold text-white bg-red-600 rounded-md hover:bg-red-700 cursor-pointer"
+                className="px-2.5 py-1 text-xs font-semibold text-white bg-[#B3412F] rounded-[9px] hover:bg-[#993525] cursor-pointer"
               >
                 Descartar
               </button>
@@ -127,14 +123,12 @@ export const Modal: React.FC<ModalProps> = ({
           </div>
         )}
 
-        {/* Body */}
-        <div className="px-5 py-5 overflow-y-auto flex-1 text-sm text-zinc-700">
+        <div className="px-5 py-5 overflow-y-auto flex-1 text-[14px] text-[#121A19]">
           {children}
         </div>
 
-        {/* Footer */}
         {footer && (
-          <div className="px-5 py-3.5 bg-zinc-50 border-t border-zinc-100 flex justify-end gap-2 shrink-0">
+          <div className="px-5 py-3.5 bg-[#FAF9F6] border-t border-[#E9E6E0] flex justify-end gap-2 shrink-0">
             {footer}
           </div>
         )}

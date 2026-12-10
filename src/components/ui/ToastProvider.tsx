@@ -29,26 +29,22 @@ const ToastContext = createContext<ToastContextValue>({
 
 export const useToast = () => useContext(ToastContext);
 
-const VARIANT_STYLES: Record<ToastVariant, { container: string; iconBg: string; iconColor: string }> = {
+const VARIANT_STYLES: Record<ToastVariant, { container: string; dot: string }> = {
   success: {
-    container: 'bg-white border-emerald-200 text-zinc-900',
-    iconBg: 'bg-emerald-50 text-emerald-600',
-    iconColor: 'text-emerald-600',
+    container: 'bg-white border-[#E9E6E0] text-[#121A19]',
+    dot: 'bg-[#0D6A66]',
   },
   error: {
-    container: 'bg-white border-red-200 text-zinc-900',
-    iconBg: 'bg-red-50 text-red-600',
-    iconColor: 'text-red-600',
+    container: 'bg-white border-[#B3412F]/30 text-[#121A19]',
+    dot: 'bg-[#B3412F]',
   },
   warning: {
-    container: 'bg-white border-amber-200 text-zinc-900',
-    iconBg: 'bg-amber-50 text-amber-600',
-    iconColor: 'text-amber-600',
+    container: 'bg-[#FFF5DC] border-[#F2DCA6] text-[#121A19]',
+    dot: 'bg-[#E0A23A]',
   },
   info: {
-    container: 'bg-white border-zinc-200 text-zinc-900',
-    iconBg: 'bg-teal-50 text-teal-600',
-    iconColor: 'text-teal-600',
+    container: 'bg-white border-[#E9E6E0] text-[#121A19]',
+    dot: 'bg-[#0D6A66]',
   },
 };
 
@@ -64,7 +60,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     (message: string, variant: ToastVariant = 'info', title?: string) => {
       const id = nextId.current++;
       setToasts((prev) => [...prev.slice(-3), { id, message, variant, title }]);
-      const duration = variant === 'error' ? 6000 : 4000;
+      const duration = variant === 'error' ? 5500 : 3500;
       setTimeout(() => dismiss(id), duration);
     },
     [dismiss]
@@ -84,7 +80,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="fixed bottom-20 md:bottom-5 right-4 z-[90] flex flex-col gap-2 w-[calc(100vw-2rem)] max-w-sm pointer-events-none"
+        className="fixed bottom-16 md:bottom-5 right-5 z-[90] flex flex-col gap-2 w-[calc(100vw-2.5rem)] max-w-sm pointer-events-none"
       >
         {toasts.map((t) => {
           const style = VARIANT_STYLES[t.variant];
@@ -92,39 +88,18 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             <div
               key={t.id}
               role={t.variant === 'error' ? 'alert' : 'status'}
-              className={`pointer-events-auto flex items-start gap-3 px-3.5 py-3 rounded-xl border shadow-lg shadow-zinc-950/10 animate-slide-up ${style.container}`}
+              className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-[14px] border shadow-menu-soft animate-toast ${style.container}`}
             >
-              <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${style.iconBg}`}>
-                {t.variant === 'success' && (
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                )}
-                {t.variant === 'error' && (
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-                  </svg>
-                )}
-                {t.variant === 'warning' && (
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-                  </svg>
-                )}
-                {t.variant === 'info' && (
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                )}
-              </div>
+              <span className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`} />
               <div className="flex-1 min-w-0">
-                {t.title && <p className="text-xs font-semibold text-zinc-900">{t.title}</p>}
-                <p className="text-xs text-zinc-600 leading-relaxed break-words">{t.message}</p>
+                {t.title && <p className="text-[13px] font-semibold text-[#121A19]">{t.title}</p>}
+                <p className="text-[13px] text-[#6B7472] leading-snug break-words">{t.message}</p>
               </div>
               <button
                 type="button"
                 onClick={() => dismiss(t.id)}
                 aria-label="Cerrar notificación"
-                className="text-zinc-400 hover:text-zinc-700 p-1 rounded-md hover:bg-zinc-100 transition-colors cursor-pointer"
+                className="text-[#9AA19F] hover:text-[#121A19] p-1 rounded-[9px] hover:bg-[#F1EFEA] transition-colors duration-150 cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
