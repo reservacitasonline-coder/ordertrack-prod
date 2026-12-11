@@ -23,6 +23,7 @@ export const BottomNav: React.FC = () => {
         : [
             { href: '/ordenes', label: 'Órdenes' },
             { href: '/clientes', label: 'Clientes' },
+            { href: '/plantillas', label: 'Plantillas' },
             ...(user.rol === 'admin' ? [{ href: '/usuarios', label: 'Usuarios' }] : []),
           ];
 
