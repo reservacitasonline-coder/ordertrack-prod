@@ -173,8 +173,8 @@ export interface OrdenTrabajo {
   equipo_principal_id?: number | null;
   es_reapertura?: boolean;
   ot_original_id?: number | null;
-  plantilla?: { id: number; titulo: string; tiempo_estimado_minutos: number } | null;
-  plantillas: { id: number; titulo: string; tiempo_estimado_minutos: number }[];
+  plantilla?: { id: number; titulo: string; tiempo_estimado_minutos: number; items?: PlantillaItem[] } | null;
+  plantillas: { id: number; titulo: string; tiempo_estimado_minutos: number; items?: PlantillaItem[] }[];
   plantillas_seguridad?: PlantillaSeguridadResumen[];
   plantilla_seguridad_ids?: number[];
   created_at: string;

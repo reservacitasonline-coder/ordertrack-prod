@@ -566,6 +566,7 @@ export default function OrdenesPage() {
             estadoActual={selectedOt.estado}
             estadoInicial={transicionState.inicial}
             fechaProgramadaActual={selectedOt.fecha_programada}
+            plantillasActuales={selectedOt.plantillas?.map((p) => p.id) ?? []}
             onSuccess={handleRefreshAll}
           />
         </>

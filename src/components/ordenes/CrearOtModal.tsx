@@ -7,7 +7,7 @@ import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { useToast } from '../ui/ToastProvider';
 import { apiFetch } from '@/lib/api';
-import { Cliente, OrdenTrabajo, PrioridadOT } from '@/types';
+import { Cliente, OrdenTrabajo, PlantillaTrabajo, PrioridadOT } from '@/types';
 
 interface CrearOtModalProps {
   isOpen: boolean;
@@ -18,6 +18,8 @@ interface CrearOtModalProps {
 export const CrearOtModal: React.FC<CrearOtModalProps> = ({ isOpen, onClose, onSuccess }) => {
   const toast = useToast();
   const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [plantillas, setPlantillas] = useState<PlantillaTrabajo[]>([]);
+  const [selectedPlantillaIds, setSelectedPlantillaIds] = useState<number[]>([]);
   const [clienteId, setClienteId] = useState('');
   const [titulo, setTitulo] = useState('');
   const [descripcion, setDescripcion] = useState('');
@@ -37,11 +39,18 @@ export const CrearOtModal: React.FC<CrearOtModalProps> = ({ isOpen, onClose, onS
       setDescripcion('');
       setPrioridad('media');
       setFechaProgramada('');
+      setSelectedPlantillaIds([]);
       setError(null);
       setLoadingClientes(true);
       try {
-        const res = await apiFetch<Cliente[]>('/clientes');
-        if (active) setClientes(Array.isArray(res) ? res.filter((c) => c.activo !== false) : []);
+        const [resClientes, resPlantillas] = await Promise.all([
+          apiFetch<Cliente[]>('/clientes'),
+          apiFetch<PlantillaTrabajo[]>('/plantillas').catch(() => []),
+        ]);
+        if (active) {
+          setClientes(Array.isArray(resClientes) ? resClientes.filter((c) => c.activo !== false) : []);
+          setPlantillas(Array.isArray(resPlantillas) ? resPlantillas : []);
+        }
       } catch {
         if (active) setError('No se pudo cargar la lista de clientes.');
       } finally {
@@ -52,6 +61,12 @@ export const CrearOtModal: React.FC<CrearOtModalProps> = ({ isOpen, onClose, onS
       active = false;
     };
   }, [isOpen]);
+
+  const togglePlantilla = (pid: number) => {
+    setSelectedPlantillaIds((prev) =>
+      prev.includes(pid) ? prev.filter((id) => id !== pid) : [...prev, pid]
+    );
+  };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -75,6 +90,7 @@ export const CrearOtModal: React.FC<CrearOtModalProps> = ({ isOpen, onClose, onS
           descripcion: descripcion.trim() || undefined,
           prioridad,
           fecha_programada: fechaProgramada ? new Date(fechaProgramada).toISOString() : undefined,
+          plantilla_ids: selectedPlantillaIds.length > 0 ? selectedPlantillaIds : undefined,
         }),
       });
       toast.success(`Orden ${created?.codigo_interno || ''} creada.`);
@@ -148,6 +164,40 @@ export const CrearOtModal: React.FC<CrearOtModalProps> = ({ isOpen, onClose, onS
             onChange={(e) => setFechaProgramada(e.target.value)}
           />
         </div>
+
+        {plantillas.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[12px] font-medium text-[#6B7472]">
+              Trabajos programados (plantillas)
+            </label>
+            <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto p-2 bg-[#FAF9F6] border border-[#E9E6E0] rounded-[9px]">
+              {plantillas.map((p) => {
+                const checked = selectedPlantillaIds.includes(p.id);
+                return (
+                  <label
+                    key={p.id}
+                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] text-[13px] cursor-pointer transition-colors ${
+                      checked ? 'bg-[#E0EFEC] text-[#0B4F4C] font-medium' : 'bg-white text-[#121A19] hover:bg-[#F1EFEA]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => togglePlantilla(p.id)}
+                        className="accent-[#0D6A66] shrink-0"
+                      />
+                      <span className="truncate">{p.titulo}</span>
+                    </span>
+                    <span className="text-[11.5px] text-[#6B7472] tabular-nums shrink-0">
+                      {p.items?.length ?? 0} ítems · {p.tiempo_estimado_minutos}m
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-col gap-1.5">
           <label className="text-[12px] font-medium text-[#6B7472]">Descripción</label>

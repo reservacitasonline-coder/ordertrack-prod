@@ -241,6 +241,40 @@ export const OtDocumento: React.FC<OtDocumentoProps> = ({
             </p>
           </div>
 
+          {/* 4b. Scheduled work templates */}
+          {ot.plantillas && ot.plantillas.length > 0 && (
+            <div className="py-5 border-b border-[#E9E6E0]">
+              <p className="text-[11px] uppercase tracking-wider text-[#6B7472] font-medium mb-2.5">
+                Trabajos programados ({ot.plantillas.length})
+              </p>
+              <div className="flex flex-col gap-2">
+                {ot.plantillas.map((pl) => (
+                  <div
+                    key={pl.id}
+                    className="p-3 rounded-[9px] bg-[#FAF9F6] border border-[#E9E6E0]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13.5px] font-medium text-[#121A19]">{pl.titulo}</span>
+                      <span className="text-[11.5px] text-[#6B7472] tabular-nums shrink-0">
+                        {pl.tiempo_estimado_minutos} min
+                      </span>
+                    </div>
+                    {Array.isArray(pl.items) && pl.items.length > 0 && (
+                      <ul className="mt-2 space-y-1">
+                        {pl.items.map((it) => (
+                          <li key={it.id} className="text-[12.5px] text-[#6B7472] flex items-start gap-2">
+                            <span className="text-[#0D6A66] mt-0.5">·</span>
+                            <span>{it.pregunta}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* 5. Evidence photos & files */}
           {(imageAdjuntos.length > 0 || otherAdjuntos.length > 0 || firmaFotoUrl) && (
             <div className="py-5 border-b border-[#E9E6E0]">

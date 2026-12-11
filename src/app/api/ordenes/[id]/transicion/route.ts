@@ -1,6 +1,6 @@
 import { createServiceClient, errorResponse } from '../../../_lib/supabase-server'
 import { leerEmpresaConfig } from '../../../_lib/empresa-config'
-import { esFuncionInexistente } from '../../../_lib/ordenes'
+import { esFuncionInexistente, validarRefsOT } from '../../../_lib/ordenes'
 import { getCurrentUser, requireAuth } from '@/lib/server-auth'
 
 // State machine — valid transitions per role (aligned with ot_estado enum and TRANSICIONES_PERMITIDAS)
@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   const supabase = createServiceClient()
-  const { estado_nuevo, comentario, fecha_programada } = await request.json()
+  const { estado_nuevo, comentario, fecha_programada, plantilla_ids } = await request.json()
 
   let query = supabase.from('ordenes_trabajo').select('*').eq('id', id)
   if (user!.rol !== 'superadmin') query = query.eq('empresa_id', user!.empresa_id)
@@ -75,6 +75,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return errorResponse('La fecha programada no es válida', 400)
     }
     fechaProgramadaIso = parsed.toISOString()
+  }
+
+  const plantillaIdsArr =
+    estado_nuevo === 'PROGRAMADA' && Array.isArray(plantilla_ids)
+      ? Array.from(new Set(plantilla_ids.map(Number).filter((n) => Number.isFinite(n) && n > 0)))
+      : undefined
+
+  if (plantillaIdsArr !== undefined && plantillaIdsArr.length > 0) {
+    const refErr = await validarRefsOT(supabase, Number(ot.empresa_id), {
+      plantilla_ids: plantillaIdsArr,
+    })
+    if (refErr) return errorResponse(refErr, 400)
   }
 
   if (user!.rol === 'tecnico') {
@@ -148,14 +160,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     })
   }
 
-  if (estado_nuevo === 'PROGRAMADA' && fechaProgramadaIso) {
-    let fechaQuery = supabase
-      .from('ordenes_trabajo')
-      .update({ fecha_programada: fechaProgramadaIso })
-      .eq('id', id)
-    if (user!.rol !== 'superadmin') fechaQuery = fechaQuery.eq('empresa_id', user!.empresa_id)
-    const { error: fechaErr } = await fechaQuery
-    if (fechaErr) return errorResponse(fechaErr.message)
+  if (estado_nuevo === 'PROGRAMADA' && (fechaProgramadaIso || plantillaIdsArr !== undefined)) {
+    const extraUpdate: Record<string, unknown> = {}
+    if (fechaProgramadaIso) extraUpdate.fecha_programada = fechaProgramadaIso
+    if (plantillaIdsArr !== undefined) {
+      extraUpdate.plantilla_id = plantillaIdsArr.length > 0 ? plantillaIdsArr[0] : null
+    }
+
+    let extraQuery = supabase.from('ordenes_trabajo').update(extraUpdate).eq('id', id)
+    if (user!.rol !== 'superadmin') extraQuery = extraQuery.eq('empresa_id', user!.empresa_id)
+    const { error: extraErr } = await extraQuery
+    if (extraErr) return errorResponse(extraErr.message)
+
+    if (plantillaIdsArr !== undefined) {
+      await supabase.from('ot_plantillas_association').delete().eq('ot_id', id)
+      if (plantillaIdsArr.length > 0) {
+        await supabase.from('ot_plantillas_association').insert(
+          plantillaIdsArr.map((pid) => ({ ot_id: Number(id), plantilla_id: pid }))
+        )
+      }
+    }
   }
 
   const { data, error } = await supabase
