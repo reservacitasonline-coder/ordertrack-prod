@@ -10,6 +10,31 @@ import { OrdenTrabajo, SlaConfig } from '@/types';
 import { DEFAULT_SLA_CONFIG, ESTADO_LABELS, PRIORIDAD_LABELS } from '@/lib/constants';
 import { evaluarSlaOT, formatearDuracionSla } from '@/lib/sla';
 
+type OrdenamientoTecnico = 'sla' | 'fecha_asc' | 'fecha_desc';
+
+function getOrdenFechaIso(ot: OrdenTrabajo): string | null {
+  return ot.fecha_programada || ot.fecha_recepcion || ot.created_at || null;
+}
+
+function getOrdenFechaMs(ot: OrdenTrabajo): number {
+  const iso = getOrdenFechaIso(ot);
+  if (!iso) return 0;
+  const ms = new Date(iso).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function formatShortDate(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('es-PE', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export default function TecnicoPage() {
   const { user } = useAuth();
   const [ordenes, setOrdenes] = useState<OrdenTrabajo[]>([]);
@@ -17,6 +42,7 @@ export default function TecnicoPage() {
   const [error, setError] = useState<string | null>(null);
   const [slaConfig, setSlaConfig] = useState<SlaConfig>(DEFAULT_SLA_CONFIG);
   const [tabFiltro, setTabFiltro] = useState<'activas' | 'cerradas'>('activas');
+  const [orden, setOrden] = useState<OrdenamientoTecnico>('sla');
   const [busqueda, setBusqueda] = useState('');
 
   useEffect(() => {
@@ -69,6 +95,12 @@ export default function TecnicoPage() {
       : base;
 
     return [...filtradas].sort((a, b) => {
+      if (orden === 'fecha_asc') {
+        return getOrdenFechaMs(a) - getOrdenFechaMs(b);
+      }
+      if (orden === 'fecha_desc') {
+        return getOrdenFechaMs(b) - getOrdenFechaMs(a);
+      }
       const aActive = a.estado === 'EN_EJECUCION' ? 0 : 1;
       const bActive = b.estado === 'EN_EJECUCION' ? 0 : 1;
       if (aActive !== bActive) return aActive - bActive;
@@ -76,7 +108,7 @@ export default function TecnicoPage() {
       const slaB = evaluarSlaOT(b, { empresaSla: slaConfig });
       return (slaA?.minutos_restantes ?? Infinity) - (slaB?.minutos_restantes ?? Infinity);
     });
-  }, [tabFiltro, activas, cerradas, busqueda, slaConfig]);
+  }, [tabFiltro, activas, cerradas, busqueda, slaConfig, orden]);
 
   return (
     <div className="flex-1 overflow-y-auto bg-[#FAF9F6]">
@@ -132,6 +164,32 @@ export default function TecnicoPage() {
           </div>
         </div>
 
+        {/* Sort chips */}
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Ordenar órdenes">
+          <span className="text-[12px] text-[#6B7472] mr-1">Ordenar:</span>
+          {(
+            [
+              { value: 'sla', label: 'Prioridad SLA' },
+              { value: 'fecha_asc', label: 'Fecha ↑ (asc)' },
+              { value: 'fecha_desc', label: 'Fecha ↓ (desc)' },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setOrden(opt.value)}
+              aria-pressed={orden === opt.value}
+              className={`px-2.5 py-1 rounded-[9px] text-[12px] transition-colors duration-150 cursor-pointer ${
+                orden === opt.value
+                  ? 'bg-[#E0EFEC] text-[#0D6A66] font-medium'
+                  : 'text-[#6B7472] bg-white border border-[#E9E6E0] hover:bg-[#F1EFEA]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
         {loading ? (
           <div className="py-12 flex flex-col items-center">
             <Spinner size="md" />
@@ -179,7 +237,7 @@ export default function TecnicoPage() {
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
+                    <div className="text-right shrink-0 flex flex-col items-end gap-1">
                       {isDone ? (
                         <span className="inline-block px-2.5 py-0.5 rounded-[19px] bg-[#E0EFEC] text-[#0D6A66] text-[12px] font-medium">
                           {ESTADO_LABELS[ot.estado]}
@@ -201,6 +259,9 @@ export default function TecnicoPage() {
                               : formatearDuracionSla(sla.minutos_restantes)}
                         </span>
                       )}
+                      <span className="text-[11.5px] text-[#9AA19F] tabular-nums">
+                        {formatShortDate(getOrdenFechaIso(ot))}
+                      </span>
                     </div>
                   </div>
                 </Link>
