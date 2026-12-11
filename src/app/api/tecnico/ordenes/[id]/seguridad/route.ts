@@ -40,15 +40,27 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     console.warn('Fallback a seguridad_items tradicional:', err)
   }
 
-  // Fallback: Ítems generales de la empresa
+  // 2. Si la OT no tiene plantillas explícitas, usar las plantillas marcadas "Por defecto" de la empresa
+  const { data: defaultPlantillas } = await supabase
+    .from('plantillas_seguridad')
+    .select('id')
+    .eq('empresa_id', ot.empresa_id)
+    .eq('es_default', true)
+
+  const defaultIds = (defaultPlantillas ?? []).map((p: { id: number }) => p.id)
+  if (defaultIds.length === 0) {
+    return Response.json([])
+  }
+
   const { data, error } = await supabase
     .from('seguridad_items')
     .select('*')
     .eq('empresa_id', ot.empresa_id)
+    .in('plantilla_id', defaultIds)
     .order('orden', { ascending: true })
 
   if (error) return errorResponse(error.message)
-  return Response.json(data)
+  return Response.json(data ?? [])
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
