@@ -7,7 +7,7 @@ import { evaluarSlaOT, formatearDuracionSla } from '@/lib/sla';
 import { DEFAULT_SLA_CONFIG, ESTADO_LABELS, PRIORIDAD_LABELS } from '@/lib/constants';
 import { OrdenTrabajo, OTEvento, OTNota, OTAdjunto, SlaConfig, EstadoOT } from '@/types';
 import { OtDocumento } from '@/components/ordenes/OtDocumento';
-import { OtPanelDatos } from '@/components/ordenes/OtPanelDatos';
+import { OtPanelDatos, ChecklistRespuestaResumen } from '@/components/ordenes/OtPanelDatos';
 import { CrearOtModal } from '@/components/ordenes/CrearOtModal';
 import { EditarOtModal } from '@/components/ordenes/EditarOtModal';
 import { AsignarModal } from '@/components/ordenes/AsignarModal';
@@ -56,6 +56,7 @@ export default function OrdenesPage() {
   const [eventos, setEventos] = useState<OTEvento[]>([]);
   const [notas, setNotas] = useState<OTNota[]>([]);
   const [adjuntos, setAdjuntos] = useState<OTAdjunto[]>([]);
+  const [checklistRespuestas, setChecklistRespuestas] = useState<ChecklistRespuestaResumen[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   // Modals
@@ -110,16 +111,18 @@ export default function OrdenesPage() {
   const loadSelectedDetail = useCallback(async (id: number) => {
     setLoadingDetail(true);
     try {
-      const [otRes, evRes, notasRes, adjRes] = await Promise.all([
+      const [otRes, evRes, notasRes, adjRes, chkRes] = await Promise.all([
         apiFetch<OrdenTrabajo>(`/ordenes/${id}`),
         apiFetch<OTEvento[]>(`/ordenes/${id}/eventos`).catch(() => []),
         apiFetch<OTNota[]>(`/ordenes/${id}/notas`).catch(() => []),
         apiFetch<OTAdjunto[]>(`/ordenes/${id}/adjuntos`).catch(() => []),
+        apiFetch<ChecklistRespuestaResumen[]>(`/ordenes/${id}/checklist-respuestas`).catch(() => []),
       ]);
       setSelectedDetail(otRes);
       setEventos(Array.isArray(evRes) ? evRes : []);
       setNotas(Array.isArray(notasRes) ? notasRes : []);
       setAdjuntos(Array.isArray(adjRes) ? adjRes : []);
+      setChecklistRespuestas(Array.isArray(chkRes) ? chkRes : []);
     } catch {
       // Fallback to list item if detail fetch fails
     } finally {
@@ -136,6 +139,7 @@ export default function OrdenesPage() {
         setEventos([]);
         setNotas([]);
         setAdjuntos([]);
+        setChecklistRespuestas([]);
       }
     });
   }, [selectedId, loadSelectedDetail]);
@@ -507,6 +511,7 @@ export default function OrdenesPage() {
           eventos={eventos}
           notas={notas}
           adjuntos={adjuntos}
+          checklistRespuestas={checklistRespuestas}
           slaConfig={slaConfig}
           canEditTerminalState={
             user?.rol === 'admin' || user?.rol === 'operador' || user?.rol === 'superadmin'

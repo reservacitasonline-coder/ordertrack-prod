@@ -6,11 +6,17 @@ import { ESTADO_LABELS, ESTADOS_NO_ASIGNABLES, PRIORIDAD_LABELS } from '@/lib/co
 import { evaluarSlaOT, formatearDuracionSla } from '@/lib/sla';
 import { Button } from '@/components/ui/Button';
 
+export interface ChecklistRespuestaResumen {
+  plantilla_item_id: number;
+  valor_booleano?: boolean | null;
+}
+
 interface OtPanelDatosProps {
   ot: OrdenTrabajo | null;
   eventos: OTEvento[];
   notas: OTNota[];
   adjuntos: OTAdjunto[];
+  checklistRespuestas?: ChecklistRespuestaResumen[];
   slaConfig: SlaConfig;
   canEditTerminalState?: boolean;
   reabriendo: boolean;
@@ -38,6 +44,7 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
   eventos,
   notas,
   adjuntos,
+  checklistRespuestas = [],
   slaConfig,
   canEditTerminalState = false,
   reabriendo,
@@ -69,6 +76,24 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
   const slaOk = !sla || sla.estado === 'ok';
   const hasEvidencia = adjuntos.length > 0 || notas.length > 0 || Boolean(ot.firma_foto_evidencia);
   const hasFirma = Boolean(ot.firma_cliente);
+
+  // Checklist completion check
+  const checklistItemIds = Array.from(
+    new Set(
+      (ot.plantillas ?? []).flatMap((p) => (Array.isArray(p.items) ? p.items.map((it) => it.id) : []))
+    )
+  );
+  const totalChecklistItems = checklistItemIds.length;
+  const answeredChecklistIds = new Set(
+    checklistRespuestas
+      .filter((r) => r.valor_booleano !== false)
+      .map((r) => r.plantilla_item_id)
+  );
+  const completedChecklistCount = checklistItemIds.filter((itemId) =>
+    answeredChecklistIds.has(itemId)
+  ).length;
+  const hasChecklist = totalChecklistItems > 0;
+  const checklistCompleted = hasChecklist && completedChecklistCount >= totalChecklistItems;
 
   // Determine if a human-review amber alert should be shown (only when there is a real problem)
   let alerta: { titulo: string; detalle: string; accionLabel?: string; onAccion?: () => void } | null = null;
@@ -310,6 +335,17 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
               ok={hasEvidencia}
               neutral={!hasEvidencia}
               label={hasEvidencia ? 'Notas o evidencia adjunta' : 'Sin notas ni fotos aún'}
+            />
+            <CheckRow
+              ok={checklistCompleted}
+              neutral={!hasChecklist || (!checklistCompleted && ot.estado !== 'COMPLETADA')}
+              label={
+                !hasChecklist
+                  ? 'Sin checklist asignado'
+                  : checklistCompleted
+                    ? `Check list completado (${completedChecklistCount}/${totalChecklistItems})`
+                    : `Check list pendiente (${completedChecklistCount}/${totalChecklistItems})`
+              }
             />
             <CheckRow
               ok={hasFirma}
