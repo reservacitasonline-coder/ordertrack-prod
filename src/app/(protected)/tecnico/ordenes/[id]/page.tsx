@@ -96,28 +96,52 @@ export default function TecnicoOrdenDetallePage() {
     return items;
   }, [ot]);
 
-  const getCoords = (): Promise<{ lat: number | null; lng: number | null }> =>
+  const getCoords = (): Promise<{ lat: number | null; lng: number | null; denied?: boolean }> =>
     new Promise((resolve) => {
       if (typeof navigator === 'undefined' || !navigator.geolocation) {
         resolve({ lat: null, lng: null });
         return;
       }
-      navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => resolve({ lat: null, lng: null }),
-        { timeout: 4000 }
-      );
+
+      const requestPosition = (highAccuracy: boolean, timeout: number, maximumAge: number) =>
+        new Promise<{ lat: number; lng: number }>((res, rej) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => res({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+            (err) => rej(err),
+            { enableHighAccuracy: highAccuracy, timeout, maximumAge }
+          );
+        });
+
+      requestPosition(true, 12000, 0)
+        .then((coords) => resolve(coords))
+        .catch((err: GeolocationPositionError) => {
+          // PERMISSION_DENIED (1): don't retry
+          if (err?.code === 1) {
+            resolve({ lat: null, lng: null, denied: true });
+            return;
+          }
+          // Fallback to network/cell geolocation (useful indoors on mobile)
+          requestPosition(false, 8000, 30000)
+            .then((coords) => resolve(coords))
+            .catch(() => resolve({ lat: null, lng: null }));
+        });
     });
 
   const handleIniciarTraslado = async () => {
     setActionLoading(true);
     try {
-      const { lat, lng } = await getCoords();
+      const { lat, lng, denied } = await getCoords();
       await apiFetch(`/tecnico/ordenes/${id}/salida`, {
         method: 'POST',
         body: JSON.stringify({ latitud_salida: lat, longitud_salida: lng }),
       });
-      toast.success('Traslado iniciado.');
+      if (lat !== null && lng !== null) {
+        toast.success('Traslado iniciado con ubicación registrada.');
+      } else if (denied) {
+        toast.info('Traslado iniciado sin GPS. Habilita el permiso de ubicación en tu celular.');
+      } else {
+        toast.success('Traslado iniciado.');
+      }
       await loadData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'No se pudo registrar la salida.');
@@ -129,12 +153,18 @@ export default function TecnicoOrdenDetallePage() {
   const handleRegistrarLlegada = async () => {
     setActionLoading(true);
     try {
-      const { lat, lng } = await getCoords();
+      const { lat, lng, denied } = await getCoords();
       await apiFetch(`/tecnico/ordenes/${id}/llegada`, {
         method: 'POST',
         body: JSON.stringify({ latitud_llegada: lat, longitud_llegada: lng }),
       });
-      toast.success('Llegada confirmada.');
+      if (lat !== null && lng !== null) {
+        toast.success('Llegada confirmada con ubicación registrada.');
+      } else if (denied) {
+        toast.info('Llegada confirmada sin GPS. Habilita el permiso de ubicación en tu celular.');
+      } else {
+        toast.success('Llegada confirmada.');
+      }
       await loadData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'No se pudo registrar la llegada.');
@@ -327,6 +357,7 @@ export default function TecnicoOrdenDetallePage() {
 
   const isClosed = ['COMPLETADA', 'CERRADA', 'ANULADA', 'RECHAZADA'].includes(ot.estado);
   const enEjecucion = ['EN_EJECUCION', 'PRECIERRE', 'PAUSADA'].includes(ot.estado);
+  const enSitio = enEjecucion && Boolean(ot.fecha_llegada);
   const firmaGuardadaUrl = ot.firma_cliente ? urlDeArchivo(ot.firma_cliente) : null;
 
   return (
@@ -374,19 +405,38 @@ export default function TecnicoOrdenDetallePage() {
               </Button>
             ) : !ot.fecha_llegada ? (
               <div className="flex flex-col gap-2">
-                <p className="text-[13px] text-[#0D6A66]">✓ Traslado iniciado</p>
+                <div className="flex flex-col gap-0.5">
+                  <p className="text-[13px] text-[#0D6A66]">✓ Traslado iniciado</p>
+                  {ot.latitud_salida !== null && ot.longitud_salida !== null && (
+                    <p className="text-[11.5px] text-[#6B7472] tabular-nums">
+                      GPS salida: {ot.latitud_salida.toFixed(5)}, {ot.longitud_salida.toFixed(5)}
+                    </p>
+                  )}
+                </div>
                 <Button onClick={handleRegistrarLlegada} isLoading={actionLoading} className="w-full">
                   Confirmar llegada al sitio
                 </Button>
               </div>
             ) : (
-              <p className="text-[13px] text-[#0D6A66] font-medium">✓ Llegada confirmada en sitio</p>
+              <div className="flex flex-col gap-1">
+                <p className="text-[13px] text-[#0D6A66] font-medium">✓ Llegada confirmada en sitio</p>
+                {ot.latitud_salida !== null && ot.longitud_salida !== null && (
+                  <p className="text-[11.5px] text-[#6B7472] tabular-nums">
+                    GPS salida: {ot.latitud_salida.toFixed(5)}, {ot.longitud_salida.toFixed(5)}
+                  </p>
+                )}
+                {ot.latitud_llegada !== null && ot.longitud_llegada !== null && (
+                  <p className="text-[11.5px] text-[#6B7472] tabular-nums">
+                    GPS llegada: {ot.latitud_llegada.toFixed(5)}, {ot.longitud_llegada.toFixed(5)}
+                  </p>
+                )}
+              </div>
             )}
           </section>
         )}
 
-        {/* Conditional Security / Work Checklist (only shown if DB requires items) */}
-        {!isClosed && enEjecucion && (seguridadItems.length > 0 || checklistItems.length > 0) && (
+        {/* Conditional Security / Work Checklist (only shown once arrived on site) */}
+        {!isClosed && enSitio && (seguridadItems.length > 0 || checklistItems.length > 0) && (
           <section className="bg-white border border-[#E9E6E0] rounded-[14px] p-5 flex flex-col gap-4">
             <h2 className="text-[14px] font-semibold text-[#121A19]">Validaciones requeridas</h2>
 
@@ -498,7 +548,7 @@ export default function TecnicoOrdenDetallePage() {
               </p>
             )}
           </section>
-        ) : enEjecucion ? (
+        ) : enSitio ? (
           <section className="bg-white border border-[#E9E6E0] rounded-[14px] p-5 flex flex-col gap-4">
             <h2 className="text-[14px] font-semibold text-[#121A19]">Conformidad y cierre</h2>
 
