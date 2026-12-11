@@ -1,6 +1,7 @@
 import { createServiceClient, errorResponse } from '../../_lib/supabase-server'
 import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
 import { OT_CAMPOS_EDITAR, pickCampos, validarRefsOT } from '../../_lib/ordenes'
+import { urlDeArchivo } from '@/lib/files'
 
 const OT_SELECT =
   '*, cliente:clientes(id,nombre,ruc,telefono,email), canal:canal_ingreso(id,nombre), tecnico_asignado:usuarios!tecnico_asignado_id(id,nombre,email), plantilla:plantillas_trabajo!plantilla_id(id,titulo,tiempo_estimado_minutos,items:plantilla_items(*),plantilla_items(*)), ot_plantillas:ot_plantillas_association(plantilla:plantillas_trabajo(id,titulo,tiempo_estimado_minutos,items:plantilla_items(*)))'
@@ -33,11 +34,14 @@ async function getOT(supabase: ReturnType<typeof createServiceClient>, id: strin
   return { data: data ? normalizeOTDetail(data as Record<string, unknown>) : null, error }
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const user = await getCurrentUser()
   const authErr = requireAuth(user)
   if (authErr) return authErr
+
+  const { searchParams } = new URL(request.url)
+  const includeFull = searchParams.get('full') === '1'
 
   const supabase = createServiceClient()
   const { data, error } = await getOT(supabase, id, user!.empresa_id, user!.rol)
@@ -45,6 +49,55 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   if (user!.rol === 'tecnico' && (data as { tecnico_asignado_id?: number }).tecnico_asignado_id !== user!.id) {
     return errorResponse('Sin permisos para acceder a esta orden', 403)
+  }
+
+  const notasQuery = supabase
+    .from('ot_notas')
+    .select('*, usuario:usuarios(id,nombre,rol,email)')
+    .eq('ot_id', id)
+    .order('id', { ascending: false })
+  if (user!.rol === 'tecnico') {
+    notasQuery.eq('es_interna', false)
+  }
+
+  if (includeFull) {
+    // Cargar todo el detalle en paralelo en un solo round-trip HTTP
+    const [sPlansRes, evRes, notasRes, adjRes, chkRes] = await Promise.all([
+      supabase
+        .from('ot_seguridad_plantillas')
+        .select('plantilla_id, plantilla:plantillas_seguridad(id, titulo, categoria, descripcion)')
+        .eq('ot_id', id),
+      supabase
+        .from('ot_eventos')
+        .select('*, usuario:usuarios(id,nombre)')
+        .eq('ot_id', id)
+        .order('id', { ascending: false }),
+      notasQuery,
+      supabase
+        .from('ot_adjuntos')
+        .select('*, usuario_subido:usuarios!subido_por(id,nombre)')
+        .eq('ot_id', id)
+        .order('id', { ascending: false }),
+      supabase
+        .from('ot_checklist_respuestas')
+        .select('plantilla_item_id, valor_booleano')
+        .eq('ot_id', id),
+    ])
+
+    const record = data as Record<string, unknown>
+    if (sPlansRes.data && sPlansRes.data.length > 0) {
+      record.plantillas_seguridad = sPlansRes.data
+        .map((sp: { plantilla?: unknown }) => sp.plantilla)
+        .filter(Boolean)
+    }
+    record.eventos = evRes.data ?? []
+    record.notas = notasRes.data ?? []
+    record.adjuntos = (adjRes.data ?? []).map((adj: Record<string, unknown>) => ({
+      ...adj,
+      url_publica: urlDeArchivo(adj.ruta as string),
+    }))
+    record.checklist_respuestas = chkRes.data ?? []
+    return Response.json(record)
   }
 
   // Cargar plantillas de seguridad asociadas si existen

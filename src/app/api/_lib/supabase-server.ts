@@ -2,8 +2,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { CurrentUser } from '@/types'
 
+let cachedServiceClient: SupabaseClient | null = null
+
 export function createServiceClient() {
-  return createClient(
+  if (cachedServiceClient) return cachedServiceClient
+  cachedServiceClient = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {
@@ -18,6 +21,7 @@ export function createServiceClient() {
       },
     }
   )
+  return cachedServiceClient
 }
 
 // Helper para devolver errores consistentes

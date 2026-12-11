@@ -1,9 +1,12 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { createClient as createServiceClient } from '@supabase/supabase-js'
+import { createServiceClient } from '@/app/api/_lib/supabase-server'
 import type { CurrentUser, RolUsuario } from '@/types'
 
 export type { CurrentUser }
+
+const USER_CACHE_TTL_MS = 30_000
+const userCache = new Map<string, { user: CurrentUser; expiresAt: number }>()
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   const cookieStore = await cookies()
@@ -23,31 +26,26 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const { data: { user } } = await anonClient.auth.getUser()
   if (!user) return null
 
-  const serviceClient = createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      auth: { persistSession: false, autoRefreshToken: false },
-      realtime: {
-        transport: class {
-          constructor() {}
-          on() {}
-          connect() {}
-          disconnect() {}
-        } as unknown as never,
-      },
-    }
-  )
+  const now = Date.now()
+  const cached = userCache.get(user.id)
+  if (cached && cached.expiresAt > now) {
+    return cached.user
+  }
+
+  const serviceClient = createServiceClient()
 
   const { data, error } = await serviceClient
     .from('usuarios')
-    .select('*')
+    .select('id, nombre, email, rol, empresa_id, activo, supabase_uid')
     .eq('supabase_uid', user.id)
     .eq('activo', true)
     .single()
 
   if (error || !data) return null
-  return data as CurrentUser
+  const currentUser = data as CurrentUser
+  if (userCache.size > 200) userCache.clear()
+  userCache.set(user.id, { user: currentUser, expiresAt: now + USER_CACHE_TTL_MS })
+  return currentUser
 }
 
 export function requireAuth(user: CurrentUser | null): Response | null {

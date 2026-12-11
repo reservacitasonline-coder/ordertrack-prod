@@ -58,6 +58,18 @@ export default function OrdenesPage() {
   const [adjuntos, setAdjuntos] = useState<OTAdjunto[]>([]);
   const [checklistRespuestas, setChecklistRespuestas] = useState<ChecklistRespuestaResumen[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const detailCacheRef = useRef<
+    Map<
+      number,
+      {
+        ot: OrdenTrabajo;
+        eventos: OTEvento[];
+        notas: OTNota[];
+        adjuntos: OTAdjunto[];
+        checklist_respuestas: ChecklistRespuestaResumen[];
+      }
+    >
+  >(new Map());
 
   // Modals
   const [isCrearOpen, setIsCrearOpen] = useState(false);
@@ -109,20 +121,47 @@ export default function OrdenesPage() {
   }, [loadOrdenes, user?.empresa_id]);
 
   const loadSelectedDetail = useCallback(async (id: number) => {
-    setLoadingDetail(true);
+    const cached = detailCacheRef.current.get(id);
+    if (cached) {
+      setSelectedDetail(cached.ot);
+      setEventos(cached.eventos);
+      setNotas(cached.notas);
+      setAdjuntos(cached.adjuntos);
+      setChecklistRespuestas(cached.checklist_respuestas);
+    } else {
+      setLoadingDetail(true);
+    }
+
     try {
-      const [otRes, evRes, notasRes, adjRes, chkRes] = await Promise.all([
-        apiFetch<OrdenTrabajo>(`/ordenes/${id}`),
-        apiFetch<OTEvento[]>(`/ordenes/${id}/eventos`).catch(() => []),
-        apiFetch<OTNota[]>(`/ordenes/${id}/notas`).catch(() => []),
-        apiFetch<OTAdjunto[]>(`/ordenes/${id}/adjuntos`).catch(() => []),
-        apiFetch<ChecklistRespuestaResumen[]>(`/ordenes/${id}/checklist-respuestas`).catch(() => []),
-      ]);
-      setSelectedDetail(otRes);
-      setEventos(Array.isArray(evRes) ? evRes : []);
-      setNotas(Array.isArray(notasRes) ? notasRes : []);
-      setAdjuntos(Array.isArray(adjRes) ? adjRes : []);
-      setChecklistRespuestas(Array.isArray(chkRes) ? chkRes : []);
+      const fullRes = await apiFetch<
+        OrdenTrabajo & {
+          eventos?: OTEvento[];
+          notas?: OTNota[];
+          adjuntos?: OTAdjunto[];
+          checklist_respuestas?: ChecklistRespuestaResumen[];
+        }
+      >(`/ordenes/${id}?full=1`);
+
+      const nextEventos = Array.isArray(fullRes.eventos) ? fullRes.eventos : [];
+      const nextNotas = Array.isArray(fullRes.notas) ? fullRes.notas : [];
+      const nextAdjuntos = Array.isArray(fullRes.adjuntos) ? fullRes.adjuntos : [];
+      const nextChecklist = Array.isArray(fullRes.checklist_respuestas)
+        ? fullRes.checklist_respuestas
+        : [];
+
+      detailCacheRef.current.set(id, {
+        ot: fullRes,
+        eventos: nextEventos,
+        notas: nextNotas,
+        adjuntos: nextAdjuntos,
+        checklist_respuestas: nextChecklist,
+      });
+
+      setSelectedDetail(fullRes);
+      setEventos(nextEventos);
+      setNotas(nextNotas);
+      setAdjuntos(nextAdjuntos);
+      setChecklistRespuestas(nextChecklist);
     } catch {
       // Fallback to list item if detail fetch fails
     } finally {
