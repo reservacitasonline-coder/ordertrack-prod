@@ -1,23 +1,26 @@
 import type { Metadata } from "next";
-import { Hanken_Grotesk, Zilla_Slab, IBM_Plex_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const hankenGrotesk = Hanken_Grotesk({
+const hankenGrotesk = localFont({
+  src: "./fonts/hanken-grotesk-latin.woff2",
   variable: "--font-hanken",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: "400 700",
+  display: "swap",
 });
 
-const zillaSlab = Zilla_Slab({
+const zillaSlab = localFont({
+  src: "./fonts/zilla-slab-600-latin.woff2",
   variable: "--font-zilla",
-  subsets: ["latin"],
-  weight: ["600"],
+  weight: "600",
+  display: "swap",
 });
 
-const ibmPlexSans = IBM_Plex_Sans({
+const ibmPlexSans = localFont({
+  src: "./fonts/ibm-plex-sans-latin.woff2",
   variable: "--font-plex",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: "400 600",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
