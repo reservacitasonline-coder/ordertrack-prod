@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   const supabase = createServiceClient()
-  const { estado_nuevo, comentario } = await request.json()
+  const { estado_nuevo, comentario, fecha_programada } = await request.json()
 
   let query = supabase.from('ordenes_trabajo').select('*').eq('id', id)
   if (user!.rol !== 'superadmin') query = query.eq('empresa_id', user!.empresa_id)
@@ -66,6 +66,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       'Indique el motivo en el comentario para pausar, rechazar o anular la orden',
       400
     )
+  }
+
+  let fechaProgramadaIso: string | null = null
+  if (estado_nuevo === 'PROGRAMADA' && fecha_programada !== undefined && fecha_programada !== null && String(fecha_programada).trim() !== '') {
+    const parsed = new Date(String(fecha_programada))
+    if (Number.isNaN(parsed.getTime())) {
+      return errorResponse('La fecha programada no es válida', 400)
+    }
+    fechaProgramadaIso = parsed.toISOString()
   }
 
   if (user!.rol === 'tecnico') {
@@ -137,6 +146,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       comentario: eventoComentario,
       origen: 'manual',
     })
+  }
+
+  if (estado_nuevo === 'PROGRAMADA' && fechaProgramadaIso) {
+    let fechaQuery = supabase
+      .from('ordenes_trabajo')
+      .update({ fecha_programada: fechaProgramadaIso })
+      .eq('id', id)
+    if (user!.rol !== 'superadmin') fechaQuery = fechaQuery.eq('empresa_id', user!.empresa_id)
+    const { error: fechaErr } = await fechaQuery
+    if (fechaErr) return errorResponse(fechaErr.message)
   }
 
   const { data, error } = await supabase

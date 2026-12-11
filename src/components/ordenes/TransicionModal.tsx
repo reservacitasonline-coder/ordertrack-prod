@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Modal } from '../ui/Modal';
+import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { Button } from '../ui/Button';
 import { useToast } from '../ui/ToastProvider';
@@ -15,7 +16,16 @@ interface TransicionModalProps {
   otId: number;
   estadoActual: EstadoOT;
   estadoInicial?: EstadoOT;
+  fechaProgramadaActual?: string | null;
   onSuccess: () => void;
+}
+
+function toDatetimeLocal(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export const TransicionModal: React.FC<TransicionModalProps> = ({
@@ -24,10 +34,12 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
   otId,
   estadoActual,
   estadoInicial,
+  fechaProgramadaActual,
   onSuccess,
 }) => {
   const toast = useToast();
   const [nuevoEstado, setNuevoEstado] = useState<string>('');
+  const [fechaProgramada, setFechaProgramada] = useState<string>('');
   const [comentario, setComentario] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,17 +48,23 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
     if (!isOpen) return;
     Promise.resolve().then(() => {
       setNuevoEstado(estadoInicial || '');
+      setFechaProgramada(toDatetimeLocal(fechaProgramadaActual));
       setComentario('');
       setError(null);
     });
-  }, [isOpen, estadoActual, estadoInicial, otId]);
+  }, [isOpen, estadoActual, estadoInicial, fechaProgramadaActual, otId]);
 
   const transiciones = TRANSICIONES_PERMITIDAS[estadoActual] || [];
   const requiereMotivo = ESTADOS_REQUIEREN_MOTIVO.includes(nuevoEstado as EstadoOT);
+  const esProgramar = nuevoEstado === 'PROGRAMADA';
 
   const handleTransicion = async () => {
     if (!nuevoEstado) {
       setError('Debe seleccionar un nuevo estado.');
+      return;
+    }
+    if (esProgramar && !fechaProgramada) {
+      setError('Debe indicar la fecha programada.');
       return;
     }
     if (requiereMotivo && !comentario.trim()) {
@@ -62,6 +80,7 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
         body: JSON.stringify({
           estado_nuevo: nuevoEstado as EstadoOT,
           comentario: comentario.trim() || undefined,
+          fecha_programada: esProgramar && fechaProgramada ? new Date(fechaProgramada).toISOString() : undefined,
         }),
       });
       toast.success(`Estado actualizado a ${ESTADO_LABELS[nuevoEstado as EstadoOT]}.`);
@@ -83,7 +102,7 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Cambiar estado de la OT"
+      title={esProgramar ? 'Programar orden' : 'Cambiar estado de la OT'}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={isLoading}>
@@ -93,9 +112,9 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
             variant={nuevoEstado === 'ANULADA' || nuevoEstado === 'RECHAZADA' ? 'danger' : 'primary'}
             onClick={handleTransicion}
             isLoading={isLoading}
-            disabled={transiciones.length === 0 || !nuevoEstado}
+            disabled={transiciones.length === 0 || !nuevoEstado || (esProgramar && !fechaProgramada)}
           >
-            Confirmar cambio
+            {esProgramar ? 'Confirmar programación' : 'Confirmar cambio'}
           </Button>
         </>
       }
@@ -106,7 +125,7 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
         </p>
 
         {error && (
-          <div role="alert" className="p-3 bg-[#FFF5DC] border border-[#F2DCA6] rounded-[11px] text-[13px] text-[#B3412F] font-medium">
+          <div role="alert" className="p-3 bg-[#B3412F]/10 border border-[#B3412F]/25 rounded-[11px] text-[13px] text-[#B3412F] font-medium">
             {error}
           </div>
         )}
@@ -127,6 +146,19 @@ export const TransicionModal: React.FC<TransicionModalProps> = ({
                 setError(null);
               }}
             />
+
+            {esProgramar && (
+              <Input
+                label="Fecha programada *"
+                type="datetime-local"
+                value={fechaProgramada}
+                onChange={(e) => {
+                  setFechaProgramada(e.target.value);
+                  setError(null);
+                }}
+                required
+              />
+            )}
 
             <div className="flex flex-col gap-1.5">
               <label className="text-[12px] font-medium text-[#6B7472]">

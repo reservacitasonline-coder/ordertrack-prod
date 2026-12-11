@@ -175,7 +175,17 @@ export const OtDocumento: React.FC<OtDocumentoProps> = ({
             </div>
             <div>
               <p className="text-[#6B7472] mb-0.5">Estado actual</p>
-              <p className="font-medium text-[#0D6A66]">{ESTADO_LABELS[ot.estado]}</p>
+              <p
+                className={`font-medium ${
+                  ot.estado === 'RECHAZADA' || ot.estado === 'ANULADA'
+                    ? 'text-[#B3412F]'
+                    : ot.estado === 'PAUSADA' || ot.estado === 'ESPERANDO_REPUESTO'
+                      ? 'text-[#B26B12]'
+                      : 'text-[#0D6A66]'
+                }`}
+              >
+                {ESTADO_LABELS[ot.estado]}
+              </p>
             </div>
           </div>
 

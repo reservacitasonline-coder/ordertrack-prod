@@ -153,6 +153,7 @@ export default function OrdenesPage() {
       const sla = evaluarSlaOT(ot, { empresaSla: slaConfig });
       if (sla && (sla.vencida || sla.estado === 'warning')) return true;
       if (!ot.tecnico_asignado) return true;
+      if (ot.estado === 'PAUSADA' || ot.estado === 'ESPERANDO_REPUESTO') return true;
       if (ot.estado === 'COMPLETADA') return true;
       return false;
     },
@@ -564,6 +565,7 @@ export default function OrdenesPage() {
             otId={selectedOt.id}
             estadoActual={selectedOt.estado}
             estadoInicial={transicionState.inicial}
+            fechaProgramadaActual={selectedOt.fecha_programada}
             onSuccess={handleRefreshAll}
           />
         </>

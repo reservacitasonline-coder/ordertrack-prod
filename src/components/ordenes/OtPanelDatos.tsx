@@ -61,6 +61,7 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
   const sla = evaluarSlaOT(ot, { empresaSla: slaConfig });
   const isClosed = ot.estado === 'CERRADA';
   const isNegative = ot.estado === 'RECHAZADA' || ot.estado === 'ANULADA';
+  const isPausedOrWaiting = ot.estado === 'PAUSADA' || ot.estado === 'ESPERANDO_REPUESTO';
   const canAssign = !ESTADOS_NO_ASIGNABLES.includes(ot.estado);
 
   // Real operational checks
@@ -89,6 +90,16 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
         accionLabel: 'Asignar ahora',
         onAccion: onAsignar,
       };
+    } else if (ot.estado === 'ESPERANDO_REPUESTO') {
+      alerta = {
+        titulo: 'Esperando repuesto',
+        detalle: 'La atención está detenida hasta confirmar disponibilidad del repuesto.',
+      };
+    } else if (ot.estado === 'PAUSADA') {
+      alerta = {
+        titulo: 'Orden pausada',
+        detalle: 'La ejecución se encuentra pausada y requiere seguimiento para reanudar.',
+      };
     } else if (ot.estado === 'COMPLETADA' && !hasFirma) {
       alerta = {
         titulo: 'Falta firma de conformidad',
@@ -104,7 +115,38 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
         ? { dot: 'bg-[#E0A23A]', text: 'text-[#B26B12]', label: 'Requiere revisión' }
         : { dot: 'bg-[#0D6A66]', text: 'text-[#0D6A66]', label: isClosed ? 'Cerrada' : 'En regla' };
 
-  // Primary contextual action
+  const estadoPillClass = isNegative
+    ? 'bg-[#B3412F]/10 text-[#B3412F]'
+    : isPausedOrWaiting
+      ? 'bg-[#FFF5DC] text-[#B26B12]'
+      : 'bg-[#EEF6F4] text-[#0D6A66]';
+
+  // Primary contextual action (single clear next step; never duplicated in secondary actions)
+  type ActivePrimaryAction =
+    | { kind: 'assign'; label: string }
+    | { kind: 'specific_transition'; label: string; target: EstadoOT }
+    | { kind: 'generic_transition'; label: string };
+
+  const activePrimaryAction: ActivePrimaryAction | null = (() => {
+    if (isClosed || isNegative) return null;
+    if (!hasTecnico && canAssign) {
+      return { kind: 'assign', label: 'Asignar técnico' };
+    }
+    if (ot.estado === 'RECIBIDA' || ot.estado === 'EN_REVISION') {
+      return { kind: 'specific_transition', label: 'Programar orden', target: 'PROGRAMADA' };
+    }
+    if (ot.estado === 'PROGRAMADA') {
+      return { kind: 'specific_transition', label: 'Iniciar ejecución', target: 'EN_EJECUCION' };
+    }
+    if (ot.estado === 'PAUSADA' || ot.estado === 'ESPERANDO_REPUESTO') {
+      return { kind: 'specific_transition', label: 'Reanudar orden', target: 'EN_EJECUCION' };
+    }
+    if (ot.estado === 'COMPLETADA') {
+      return { kind: 'specific_transition', label: 'Cerrar orden', target: 'CERRADA' };
+    }
+    return { kind: 'generic_transition', label: 'Cambiar estado' };
+  })();
+
   const renderPrimaryAction = () => {
     if (isClosed) {
       return (
@@ -136,33 +178,27 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
       );
     }
 
-    if (!hasTecnico && canAssign) {
+    if (!activePrimaryAction) return null;
+
+    if (activePrimaryAction.kind === 'assign') {
       return (
         <Button onClick={onAsignar} className="w-full">
-          Asignar técnico
+          {activePrimaryAction.label}
         </Button>
       );
     }
 
-    if (ot.estado === 'RECIBIDA' || ot.estado === 'EN_REVISION') {
+    if (activePrimaryAction.kind === 'specific_transition') {
       return (
-        <Button onClick={() => onTransicion('PROGRAMADA')} className="w-full">
-          Programar orden
-        </Button>
-      );
-    }
-
-    if (ot.estado === 'COMPLETADA') {
-      return (
-        <Button onClick={() => onTransicion('CERRADA')} className="w-full">
-          Cerrar orden
+        <Button onClick={() => onTransicion(activePrimaryAction.target)} className="w-full">
+          {activePrimaryAction.label}
         </Button>
       );
     }
 
     return (
       <Button onClick={() => onTransicion()} className="w-full">
-        Cambiar estado
+        {activePrimaryAction.label}
       </Button>
     );
   };
@@ -198,7 +234,7 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
         <dl className="flex flex-col gap-3 text-[13.5px]">
           <div className="flex items-center justify-between gap-3">
             <dt className="text-[#6B7472]">Estado</dt>
-            <dd className="font-medium text-[#121A19] px-2.5 py-0.5 rounded-[19px] bg-[#EEF6F4] text-[#0D6A66] text-[12.5px]">
+            <dd className={`font-medium px-2.5 py-0.5 rounded-[19px] text-[12.5px] ${estadoPillClass}`}>
               {ESTADO_LABELS[ot.estado]}
             </dd>
           </div>
@@ -206,24 +242,6 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
           <div className="flex items-center justify-between gap-3">
             <dt className="text-[#6B7472]">Prioridad</dt>
             <dd className="font-medium text-[#121A19]">{PRIORIDAD_LABELS[ot.prioridad]}</dd>
-          </div>
-
-          <div className="flex items-center justify-between gap-3">
-            <dt className="text-[#6B7472]">Técnico</dt>
-            <dd className="flex items-center gap-2 min-w-0">
-              <span className={`truncate font-medium ${hasTecnico ? 'text-[#121A19]' : 'text-[#B26B12]'}`}>
-                {ot.tecnico_asignado?.nombre || 'Sin asignar'}
-              </span>
-              {canAssign && (
-                <button
-                  type="button"
-                  onClick={onAsignar}
-                  className="text-[12px] font-medium text-[#0D6A66] hover:text-[#0B4F4C] shrink-0 cursor-pointer"
-                >
-                  {hasTecnico ? 'Cambiar' : 'Asignar'}
-                </button>
-              )}
-            </dd>
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -250,7 +268,25 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-[#6B7472]">Programada</dt>
+            <dt className="text-[#6B7472]">Técnico</dt>
+            <dd className="flex items-center gap-2 min-w-0">
+              <span className={`truncate font-medium ${hasTecnico ? 'text-[#121A19]' : 'text-[#B26B12]'}`}>
+                {ot.tecnico_asignado?.nombre || 'Sin asignar'}
+              </span>
+              {canAssign && (
+                <button
+                  type="button"
+                  onClick={onAsignar}
+                  className="text-[12px] font-medium text-[#0D6A66] hover:text-[#0B4F4C] shrink-0 cursor-pointer"
+                >
+                  {hasTecnico ? 'Cambiar' : 'Asignar'}
+                </button>
+              )}
+            </dd>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-[#6B7472]">Fecha Programada</dt>
             <dd className="font-medium text-[#121A19] tabular-nums">
               {ot.fecha_programada ? formatShortDate(ot.fecha_programada) : 'Sin programar'}
             </dd>
@@ -306,16 +342,21 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
         {/* 5. Primary & secondary actions */}
         <div className="flex flex-col gap-2">
           {renderPrimaryAction()}
-          {!isClosed && !isNegative && (
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" size="sm" onClick={() => onTransicion()}>
-                Cambiar estado
-              </Button>
-              <Button variant="secondary" size="sm" onClick={onEdit}>
+          {activePrimaryAction &&
+            (activePrimaryAction.kind === 'generic_transition' ? (
+              <Button variant="secondary" size="sm" onClick={onEdit} className="w-full">
                 Editar datos
               </Button>
-            </div>
-          )}
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" size="sm" onClick={() => onTransicion()}>
+                  {activePrimaryAction.kind === 'specific_transition' ? 'Otro estado' : 'Cambiar estado'}
+                </Button>
+                <Button variant="secondary" size="sm" onClick={onEdit}>
+                  Editar datos
+                </Button>
+              </div>
+            ))}
         </div>
 
         <hr className="border-[#E9E6E0]" />
