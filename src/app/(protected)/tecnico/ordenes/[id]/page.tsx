@@ -8,6 +8,7 @@ import { urlDeArchivo } from '@/lib/files';
 import { useToast } from '@/components/ui/ToastProvider';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { ESTADO_LABELS, PRIORIDAD_LABELS } from '@/lib/constants';
@@ -48,6 +49,11 @@ export default function TecnicoOrdenDetallePage() {
   const [firmaNombre, setFirmaNombre] = useState('');
   const [firmaDocumento, setFirmaDocumento] = useState('');
   const [comentarioCierre, setComentarioCierre] = useState('');
+
+  // Reject order modal
+  const [showRechazarModal, setShowRechazarModal] = useState(false);
+  const [motivoRechazo, setMotivoRechazo] = useState('');
+  const [rechazando, setRechazando] = useState(false);
 
   const loadData = useCallback(async () => {
     if (!id) return;
@@ -338,6 +344,31 @@ export default function TecnicoOrdenDetallePage() {
     }
   };
 
+  const handleRechazarOrden = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!motivoRechazo.trim()) {
+      toast.error('Indique el motivo del rechazo.');
+      return;
+    }
+    setRechazando(true);
+    try {
+      await apiFetch(`/ordenes/${id}/transicion`, {
+        method: 'POST',
+        body: JSON.stringify({
+          estado_nuevo: 'RECHAZADA',
+          comentario: motivoRechazo.trim(),
+        }),
+      });
+      toast.success('Orden rechazada. Coordinación fue notificada.');
+      setShowRechazarModal(false);
+      router.push('/tecnico');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo rechazar la orden.');
+    } finally {
+      setRechazando(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center bg-[#FAF9F6]">
@@ -427,7 +458,19 @@ export default function TecnicoOrdenDetallePage() {
         {/* Step 1: Start / Arrival */}
         {!isClosed && (
           <section className="bg-white border border-[#E9E6E0] rounded-[14px] p-5 flex flex-col gap-3">
-            <h2 className="text-[14px] font-semibold text-[#121A19]">1. Traslado y llegada</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[14px] font-semibold text-[#121A19]">1. Traslado y llegada</h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setMotivoRechazo('');
+                  setShowRechazarModal(true);
+                }}
+                className="text-[12.5px] font-semibold text-[#B3412F] hover:text-[#8E3021] bg-[#FDF2F0] hover:bg-[#FCE5E1] border border-[#F2CBC4] px-3 py-1 rounded-[9px] transition-colors cursor-pointer"
+              >
+                Rechazar orden
+              </button>
+            </div>
             {!ot.fecha_salida ? (
               <Button onClick={handleIniciarTraslado} isLoading={actionLoading} className="w-full">
                 Iniciar traslado
@@ -644,7 +687,9 @@ export default function TecnicoOrdenDetallePage() {
         {/* Close & Signature */}
         {isClosed ? (
           <section className="bg-white border border-[#E9E6E0] rounded-[14px] p-5 flex flex-col gap-3">
-            <h2 className="text-[14px] font-semibold text-[#0D6A66]">Orden finalizada</h2>
+            <h2 className={`text-[14px] font-semibold ${ot.estado === 'RECHAZADA' ? 'text-[#B3412F]' : 'text-[#0D6A66]'}`}>
+              {ot.estado === 'RECHAZADA' ? 'Orden rechazada' : 'Orden finalizada'}
+            </h2>
             {firmaGuardadaUrl && (
               <img
                 src={firmaGuardadaUrl}
@@ -733,6 +778,71 @@ export default function TecnicoOrdenDetallePage() {
           </span>
         </div>
       </div>
+      {/* Modal de rechazo de orden */}
+      <Modal
+        isOpen={showRechazarModal}
+        onClose={() => !rechazando && setShowRechazarModal(false)}
+        title={`Rechazar orden ${ot.codigo_interno}`}
+      >
+        <form onSubmit={handleRechazarOrden} className="flex flex-col gap-3.5 text-[13px]">
+          <p className="text-[#6B7472] leading-relaxed">
+            Indique el motivo por el cual no puede atender esta orden. El motivo quedará registrado para coordinación.
+          </p>
+
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              'Fuera de especialidad',
+              'Falta de acceso / cliente ausente',
+              'Dirección incorrecta',
+              'Conflicto de horario',
+            ].map((motivo) => (
+              <button
+                key={motivo}
+                type="button"
+                onClick={() => setMotivoRechazo(motivo)}
+                className="px-2.5 py-1 rounded-[9px] text-[11.5px] font-medium bg-[#F1EFEA] hover:bg-[#E9E6E0] text-[#3B4240] border border-[#E9E6E0] cursor-pointer transition-colors"
+              >
+                {motivo}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#3B4240] mb-1">
+              Motivo del rechazo *
+            </label>
+            <textarea
+              rows={3}
+              required
+              value={motivoRechazo}
+              onChange={(e) => setMotivoRechazo(e.target.value)}
+              placeholder="Explique brevemente el motivo del rechazo..."
+              className="w-full px-3 py-2 text-[13px] text-[#121A19] bg-white border border-[#E9E6E0] rounded-[10px] focus:outline-none focus:ring-2 focus:ring-[#B3412F]"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-[#E9E6E0]">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={rechazando}
+              onClick={() => setShowRechazarModal(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              size="sm"
+              isLoading={rechazando}
+              disabled={!motivoRechazo.trim() || rechazando}
+            >
+              Confirmar rechazo
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
