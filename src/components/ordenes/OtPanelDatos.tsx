@@ -232,7 +232,7 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
 
   return (
     <aside className="w-full lg:w-[392px] bg-white border-b lg:border-b-0 lg:border-r border-[#E9E6E0] flex flex-col shrink-0 overflow-hidden">
-      {/* 1. Panel title + status */}
+      {/* 1. Panel header: OT code + status */}
       <div className="h-12 px-6 border-b border-[#E9E6E0] flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           {onBackMobile && (
@@ -247,7 +247,9 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
               Bandeja
             </button>
           )}
-          <span className="text-[14px] font-semibold text-[#121A19] truncate">Control de orden</span>
+          <span className="text-[14px] font-semibold font-mono text-[#121A19] truncate tabular-nums">
+            {ot.codigo_interno}
+          </span>
         </div>
         <span className={`inline-flex items-center gap-1.5 text-[12px] font-medium shrink-0 ${statusTone.text}`}>
           <span className={`w-2 h-2 rounded-full ${statusTone.dot}`} />
@@ -401,7 +403,7 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
             onClick={onImprimirInforme}
             className="w-full !bg-[#EEF6F4] !border-[#BBDCD5] !text-[#0D6A66] hover:!bg-[#E0EFEC]"
           >
-            Imprimir informe PDF
+            Generar PDF
           </Button>
         </div>
 

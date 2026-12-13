@@ -102,6 +102,11 @@ const BottomNavInner: React.FC = () => {
       router.push('/tecnico');
       return;
     }
+    if (pathname === '/ordenes' && typeof window !== 'undefined') {
+      const ev = new CustomEvent('ordertrack:ordenes-list', { cancelable: true });
+      const notCancelled = window.dispatchEvent(ev);
+      if (!notCancelled) return;
+    }
     if (typeof window !== 'undefined' && window.history.length > 1) {
       router.back();
     } else {
@@ -412,7 +417,12 @@ const BottomNavInner: React.FC = () => {
               <Link
                 key={tab.key}
                 href={tab.href}
-                onClick={() => setShowProfileSheet(false)}
+                onClick={() => {
+                  setShowProfileSheet(false);
+                  if (tab.href === '/ordenes' && typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('ordertrack:ordenes-list', { cancelable: true }));
+                  }
+                }}
                 aria-current={tab.active ? 'page' : undefined}
                 className="group flex flex-col items-center justify-center min-h-[52px] px-1 rounded-[10px] active:scale-95 transition-transform select-none"
               >

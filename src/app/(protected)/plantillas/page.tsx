@@ -380,7 +380,7 @@ export default function PlantillasPage() {
                 tipo === 'informes' ? 'bg-white text-[#0D6A66] shadow-card-soft' : 'text-[#6B7472]'
               }`}
             >
-              Informes PDF ({informes.length})
+              Informes PDF ({informes.length + 1})
             </button>
           </div>
 
@@ -399,17 +399,41 @@ export default function PlantillasPage() {
           </div>
         ) : error ? (
           <ErrorMessage message={error} retry={loadPlantillas} />
-        ) : listaActual.length === 0 ? (
+        ) : listaActual.length === 0 && tipo !== 'informes' ? (
           <div className="bg-white border border-[#E9E6E0] rounded-[14px] p-10 text-center">
             <p className="text-[14px] font-medium text-[#121A19]">Sin plantillas aquí</p>
             <p className="text-[13px] text-[#9AA19F] mt-1">
-              {tipo === 'informes'
-                ? 'Sube una hoja membretada o plantilla base (PDF, PNG o JPG) para usarla al generar informes PDF.'
-                : 'Crea una plantilla para estandarizar las tareas del equipo en campo.'}
+              Crea una plantilla para estandarizar las tareas del equipo en campo.
             </p>
           </div>
         ) : (
           <div className="bg-white border border-[#E9E6E0] rounded-[14px] overflow-hidden shadow-card-soft divide-y divide-[#E9E6E0]">
+            {tipo === 'informes' && (
+              <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FAF9F6]/70">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#0D6A66] shrink-0" />
+                    <p className="text-[14.5px] font-medium text-[#121A19]">
+                      Plantilla estándar OrderTrack
+                    </p>
+                    <span className="px-2 py-0.5 rounded-[19px] bg-[#F1EFEA] text-[#3B4240] text-[11px] font-semibold">
+                      PDF A4
+                    </span>
+                    <span className="px-2 py-0.5 rounded-[19px] bg-[#EEF6F4] text-[#0D6A66] text-[11px] font-medium">
+                      Integrada
+                    </span>
+                    {!informes.some((inf) => inf.es_default) && (
+                      <span className="px-2 py-0.5 rounded-[19px] bg-[#E0EFEC] text-[#0B4F4C] text-[11.5px] font-medium">
+                        Por defecto
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[12.5px] text-[#6B7472] mt-1 pl-4">
+                    Formato corporativo listo para generar informes PDF de cualquier OT. Puedes subir tu propia hoja membretada (PDF, PNG o JPG) para personalizarlo.
+                  </p>
+                </div>
+              </div>
+            )}
             {tipo === 'trabajo'
               ? (listaActual as PlantillaTrabajo[]).map((p) => (
                   <div

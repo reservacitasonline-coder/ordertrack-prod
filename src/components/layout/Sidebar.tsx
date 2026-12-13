@@ -135,6 +135,11 @@ export const Sidebar: React.FC = () => {
             <Link
               key={item.href}
               href={item.href}
+              onClick={() => {
+                if (item.href === '/ordenes' && typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent('ordertrack:ordenes-list', { cancelable: true }));
+                }
+              }}
               title={item.label}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}

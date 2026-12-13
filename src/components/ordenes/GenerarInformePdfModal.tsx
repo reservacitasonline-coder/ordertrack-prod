@@ -88,14 +88,14 @@ export const GenerarInformePdfModal: React.FC<GenerarInformePdfModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={() => !generatingPdf && onClose()}
-      title={`Imprimir informe PDF · ${ot.codigo_interno}`}
+      title={`Generar informe PDF · ${ot.codigo_interno}`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={generatingPdf}>
             Cancelar
           </Button>
-          <Button onClick={handleGeneratePdf} isLoading={generatingPdf} disabled={loadingPlantillas}>
-            Descargar PDF
+          <Button onClick={handleGeneratePdf} isLoading={generatingPdf}>
+            Generar PDF
           </Button>
         </>
       }
@@ -184,11 +184,18 @@ export const GenerarInformePdfModal: React.FC<GenerarInformePdfModalProps> = ({
                   className="mt-0.5 accent-[#0D6A66]"
                 />
                 <div className="min-w-0 flex-1">
-                  <span className="text-[13.5px] font-medium text-[#121A19] block">
-                    Formato estándar OrderTrack
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[13.5px] font-medium text-[#121A19]">
+                      Plantilla estándar OrderTrack
+                    </span>
+                    {!plantillasInforme.some((p) => p.es_default) && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#E0EFEC] text-[#0B4F4C] text-[10.5px] font-medium">
+                        Por defecto
+                      </span>
+                    )}
+                  </div>
                   <p className="text-[12px] text-[#6B7472] mt-0.5">
-                    Diseño limpio sin plantilla personalizada.
+                    Formato corporativo A4 listo para usar sin necesidad de subir archivo.
                   </p>
                 </div>
               </label>

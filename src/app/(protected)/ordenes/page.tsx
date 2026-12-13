@@ -82,6 +82,20 @@ export default function OrdenesPage() {
   });
   const [reabriendo, setReabriendo] = useState(false);
 
+  useEffect(() => {
+    const onReturnToList = (ev: Event) => {
+      if (mobileShowDetail) {
+        ev.preventDefault();
+        setMobileShowDetail(false);
+        if (typeof window !== 'undefined' && window.location.search.includes('ot=')) {
+          window.history.replaceState(null, '', '/ordenes');
+        }
+      }
+    };
+    window.addEventListener('ordertrack:ordenes-list', onReturnToList);
+    return () => window.removeEventListener('ordertrack:ordenes-list', onReturnToList);
+  }, [mobileShowDetail]);
+
   const loadOrdenes = useCallback(async () => {
     setError(null);
     try {

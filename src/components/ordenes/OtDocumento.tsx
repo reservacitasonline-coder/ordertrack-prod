@@ -120,7 +120,7 @@ export const OtDocumento: React.FC<OtDocumentoProps> = ({
             onClick={onImprimirInforme}
             className="px-2.5 py-1 text-[12px] font-medium text-[#0D6A66] hover:text-[#0B4F4C] bg-[#EEF6F4] border border-[#BBDCD5] rounded-[9px] hover:bg-[#E0EFEC] transition-colors duration-150 cursor-pointer"
           >
-            Imprimir informe PDF
+            Generar PDF
           </button>
           <button
             type="button"
