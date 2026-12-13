@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { Suspense, useEffect, useState, useMemo, useCallback } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/app/(protected)/layout';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
@@ -35,15 +36,28 @@ function formatShortDate(iso?: string | null): string {
   });
 }
 
-export default function TecnicoPage() {
+function TecnicoBandejaContent() {
   const { user } = useAuth();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get('tab') === 'cerradas' ? 'cerradas' : 'activas';
+
   const [ordenes, setOrdenes] = useState<OrdenTrabajo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [slaConfig, setSlaConfig] = useState<SlaConfig>(DEFAULT_SLA_CONFIG);
-  const [tabFiltro, setTabFiltro] = useState<'activas' | 'cerradas'>('activas');
+  const [tabFiltro, setTabFiltro] = useState<'activas' | 'cerradas'>(tabParam);
   const [orden, setOrden] = useState<OrdenamientoTecnico>('sla');
   const [busqueda, setBusqueda] = useState('');
+
+  useEffect(() => {
+    setTabFiltro(tabParam);
+  }, [tabParam]);
+
+  const handleSelectTab = (nextTab: 'activas' | 'cerradas') => {
+    setTabFiltro(nextTab);
+    router.replace(nextTab === 'cerradas' ? '/tecnico?tab=cerradas' : '/tecnico', { scroll: false });
+  };
 
   useEffect(() => {
     if (user?.empresa_id) {
@@ -145,7 +159,7 @@ export default function TecnicoPage() {
           <div className="flex gap-1 bg-[#F1EFEA] p-1 rounded-[11px] shrink-0">
             <button
               type="button"
-              onClick={() => setTabFiltro('activas')}
+              onClick={() => handleSelectTab('activas')}
               className={`px-3 py-1.5 rounded-[9px] text-[13px] font-medium cursor-pointer transition-colors ${
                 tabFiltro === 'activas' ? 'bg-white text-[#0D6A66] shadow-card-soft' : 'text-[#6B7472]'
               }`}
@@ -154,7 +168,7 @@ export default function TecnicoPage() {
             </button>
             <button
               type="button"
-              onClick={() => setTabFiltro('cerradas')}
+              onClick={() => handleSelectTab('cerradas')}
               className={`px-3 py-1.5 rounded-[9px] text-[13px] font-medium cursor-pointer transition-colors ${
                 tabFiltro === 'cerradas' ? 'bg-white text-[#0D6A66] shadow-card-soft' : 'text-[#6B7472]'
               }`}
@@ -311,5 +325,19 @@ export default function TecnicoPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function TecnicoPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex-1 flex items-center justify-center bg-[#FAF9F6]">
+          <Spinner size="md" />
+        </div>
+      }
+    >
+      <TecnicoBandejaContent />
+    </Suspense>
   );
 }

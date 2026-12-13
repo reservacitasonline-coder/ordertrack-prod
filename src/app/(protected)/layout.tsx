@@ -85,7 +85,7 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
             </div>
 
             {/* Main Content Area (full bleed so /ordenes owns its 3 columns cleanly) */}
-            <div className="flex-1 flex flex-col min-w-0 overflow-hidden pb-14 md:pb-0">
+            <div className="flex-1 flex flex-col min-w-0 overflow-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
               {children}
             </div>
 
