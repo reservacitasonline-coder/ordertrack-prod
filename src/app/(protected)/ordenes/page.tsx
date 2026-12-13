@@ -12,6 +12,7 @@ import { CrearOtModal } from '@/components/ordenes/CrearOtModal';
 import { EditarOtModal } from '@/components/ordenes/EditarOtModal';
 import { AsignarModal } from '@/components/ordenes/AsignarModal';
 import { TransicionModal } from '@/components/ordenes/TransicionModal';
+import { GenerarInformePdfModal } from '@/components/ordenes/GenerarInformePdfModal';
 import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -75,6 +76,7 @@ export default function OrdenesPage() {
   const [isCrearOpen, setIsCrearOpen] = useState(false);
   const [isEditarOpen, setIsEditarOpen] = useState(false);
   const [isAsignarOpen, setIsAsignarOpen] = useState(false);
+  const [isInformePdfOpen, setIsInformePdfOpen] = useState(false);
   const [transicionState, setTransicionState] = useState<{ open: boolean; inicial?: EstadoOT }>({
     open: false,
   });
@@ -560,6 +562,7 @@ export default function OrdenesPage() {
           onTransicion={(inicial) => setTransicionState({ open: true, inicial })}
           onReabrir={handleReabrir}
           onEdit={() => setIsEditarOpen(true)}
+          onImprimirInforme={() => setIsInformePdfOpen(true)}
           onBackMobile={() => setMobileShowDetail(false)}
         />
 
@@ -569,6 +572,7 @@ export default function OrdenesPage() {
           adjuntos={adjuntos}
           loadingDetail={loadingDetail}
           onEdit={() => setIsEditarOpen(true)}
+          onImprimirInforme={() => setIsInformePdfOpen(true)}
           onNotaAdded={() => selectedId && loadSelectedDetail(selectedId)}
         />
       </div>
@@ -612,6 +616,11 @@ export default function OrdenesPage() {
             fechaProgramadaActual={selectedOt.fecha_programada}
             plantillasActuales={selectedOt.plantillas?.map((p) => p.id) ?? []}
             onSuccess={handleRefreshAll}
+          />
+          <GenerarInformePdfModal
+            isOpen={isInformePdfOpen}
+            onClose={() => setIsInformePdfOpen(false)}
+            ot={selectedOt}
           />
         </>
       )}

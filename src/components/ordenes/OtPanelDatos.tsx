@@ -24,6 +24,7 @@ interface OtPanelDatosProps {
   onTransicion: (estadoInicial?: EstadoOT) => void;
   onReabrir: () => void;
   onEdit: () => void;
+  onImprimirInforme: () => void;
   onBackMobile?: () => void;
 }
 
@@ -52,6 +53,7 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
   onTransicion,
   onReabrir,
   onEdit,
+  onImprimirInforme,
   onBackMobile,
 }) => {
   if (!ot) {
@@ -393,6 +395,14 @@ export const OtPanelDatos: React.FC<OtPanelDatosProps> = ({
                 </Button>
               </div>
             ))}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onImprimirInforme}
+            className="w-full !bg-[#EEF6F4] !border-[#BBDCD5] !text-[#0D6A66] hover:!bg-[#E0EFEC]"
+          >
+            Imprimir informe PDF
+          </Button>
         </div>
 
         <hr className="border-[#E9E6E0]" />
