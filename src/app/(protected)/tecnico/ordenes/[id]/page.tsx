@@ -715,6 +715,24 @@ export default function TecnicoOrdenDetallePage() {
           </section>
         ) : null}
       </div>
+
+      {/* Barra inferior fija estilo app para pantallas medianas/grandes (en móvil usa BottomNav) */}
+      <div className="hidden md:flex sticky bottom-0 left-0 right-0 z-30 bg-[#FAF9F6]/95 backdrop-blur-sm border-t border-[#E9E6E0] px-5 py-2.5">
+        <div className="max-w-2xl w-full mx-auto flex items-center justify-between">
+          <Link
+            href="/tecnico"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-[10px] text-[13.5px] font-semibold text-[#121A19] bg-white border border-[#E9E6E0] hover:border-[#0D6A66]/50 transition-colors"
+          >
+            <svg className="w-4 h-4 text-[#0D6A66]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+            <span>Atrás</span>
+          </Link>
+          <span className="text-[12px] font-mono text-[#6B7472] tabular-nums">
+            {ot.codigo_interno}
+          </span>
+        </div>
+      </div>
     </div>
   );
 }
