@@ -221,30 +221,73 @@ export default function TecnicoPage() {
                 <Link
                   key={ot.id}
                   href={`/tecnico/ordenes/${ot.id}`}
-                  className="block bg-white border border-[#E9E6E0] hover:border-[#0D6A66]/40 rounded-[14px] p-4 shadow-card-soft transition-all duration-150"
+                  className="block bg-white border border-[#E9E6E0] hover:border-[#0D6A66]/50 rounded-[14px] p-4 shadow-card-soft transition-all duration-150"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <span className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${dot}`} />
-                      <div className="min-w-0">
-                        <p className="text-[15px] font-medium text-[#121A19] truncate">
-                          {ot.cliente?.nombre || 'Cliente'}
-                        </p>
-                        <p className="text-[13.5px] text-[#3B4240] mt-0.5 line-clamp-1">{ot.titulo}</p>
-                        <p className="text-[12px] text-[#6B7472] mt-1 tabular-nums">
-                          {ot.codigo_interno} · {PRIORIDAD_LABELS[ot.prioridad]} · {ESTADO_LABELS[ot.estado]}
-                        </p>
-                      </div>
+                  {/* Fila superior: Código OT + OT Cliente + Estado */}
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E9E6E0]">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dot}`} />
+                      <span className="text-[12px] text-[#6B7472]">Código OT:</span>
+                      <span className="text-[13.5px] font-bold font-mono text-[#121A19] tabular-nums">
+                        {ot.codigo_interno}
+                      </span>
+                      {ot.codigo_externo && (
+                        <span className="text-[11.5px] font-mono text-[#3B4240] bg-[#F1EFEA] border border-[#E9E6E0] px-2 py-0.5 rounded-[7px]">
+                          OT Cliente: {ot.codigo_externo}
+                        </span>
+                      )}
                     </div>
 
-                    <div className="text-right shrink-0 flex flex-col items-end gap-1">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-[19px] text-[11.5px] font-semibold shrink-0 ${
+                        isDone
+                          ? 'bg-[#E0EFEC] text-[#0D6A66]'
+                          : 'bg-[#F1EFEA] text-[#121A19]'
+                      }`}
+                    >
+                      {ESTADO_LABELS[ot.estado]}
+                    </span>
+                  </div>
+
+                  {/* Cuerpo principal: Cliente y Trabajo */}
+                  <div className="py-2.5 flex flex-col gap-1.5">
+                    <div className="flex items-baseline gap-1.5 min-w-0">
+                      <span className="text-[12px] font-semibold text-[#6B7472] shrink-0">Cliente:</span>
+                      <span className="text-[14.5px] font-semibold text-[#121A19] truncate">
+                        {ot.cliente?.nombre || 'Sin cliente'}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline gap-1.5 min-w-0">
+                      <span className="text-[12px] font-semibold text-[#6B7472] shrink-0">Trabajo:</span>
+                      <span className="text-[13.5px] text-[#3B4240] line-clamp-2">
+                        {ot.titulo}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Pie estructurado: Prioridad, Fecha y SLA */}
+                  <div className="pt-2.5 border-t border-[#E9E6E0] grid grid-cols-3 gap-2 text-[12px]">
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold text-[#6B7472] block">Prioridad</span>
+                      <span className="font-medium text-[#121A19] capitalize truncate block">
+                        {PRIORIDAD_LABELS[ot.prioridad]}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-semibold text-[#6B7472] block">
+                        {isDone ? 'Cierre' : 'Programada'}
+                      </span>
+                      <span className="font-medium text-[#121A19] tabular-nums truncate block">
+                        {formatShortDate(getOrdenFechaIso(ot))}
+                      </span>
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <span className="text-[11px] font-semibold text-[#6B7472] block">SLA</span>
                       {isDone ? (
-                        <span className="inline-block px-2.5 py-0.5 rounded-[19px] bg-[#E0EFEC] text-[#0D6A66] text-[12px] font-medium">
-                          {ESTADO_LABELS[ot.estado]}
-                        </span>
+                        <span className="font-semibold text-[#0D6A66] block">Finalizada</span>
                       ) : (
                         <span
-                          className={`text-[12px] font-medium tabular-nums ${
+                          className={`font-semibold tabular-nums block ${
                             sla?.vencida
                               ? 'text-[#B3412F]'
                               : sla?.estado === 'warning'
@@ -253,15 +296,12 @@ export default function TecnicoPage() {
                           }`}
                         >
                           {!sla
-                            ? '—'
+                            ? 'Sin SLA'
                             : sla.vencida
-                              ? 'SLA vencido'
+                              ? 'Vencido'
                               : formatearDuracionSla(sla.minutos_restantes)}
                         </span>
                       )}
-                      <span className="text-[11.5px] text-[#9AA19F] tabular-nums">
-                        {formatShortDate(getOrdenFechaIso(ot))}
-                      </span>
                     </div>
                   </div>
                 </Link>

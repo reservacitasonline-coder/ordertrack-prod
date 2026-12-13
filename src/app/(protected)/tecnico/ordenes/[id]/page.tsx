@@ -377,21 +377,50 @@ export default function TecnicoOrdenDetallePage() {
         </div>
 
         {/* Document card */}
-        <section className="bg-white border border-[#E9E6E0] rounded-[14px] p-5 shadow-card-soft font-doc-sans">
-          <p className="text-[11.5px] uppercase tracking-wider text-[#6B7472] tabular-nums">
-            {ot.codigo_interno} · {PRIORIDAD_LABELS[ot.prioridad]}
-          </p>
-          <h1 className="font-doc-serif text-[22px] text-[#121A19] mt-1">
-            {ot.cliente?.nombre || 'Cliente'}
-          </h1>
-          <p className="text-[15px] font-medium text-[#121A19] mt-2">{ot.titulo}</p>
-          {ot.descripcion && (
-            <p className="text-[13.5px] text-[#6B7472] mt-1.5 whitespace-pre-line">{ot.descripcion}</p>
-          )}
+        <section className="bg-white border border-[#E9E6E0] rounded-[14px] p-5 shadow-card-soft font-doc-sans flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E9E6E0]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12px] font-semibold text-[#6B7472]">Código OT:</span>
+              <span className="text-[15px] font-bold font-mono text-[#121A19] tabular-nums">
+                {ot.codigo_interno}
+              </span>
+              {ot.codigo_externo && (
+                <span className="text-[12px] font-mono font-medium text-[#3B4240] bg-[#F1EFEA] border border-[#E9E6E0] px-2 py-0.5 rounded-[7px]">
+                  OT Cliente: {ot.codigo_externo}
+                </span>
+              )}
+            </div>
+            <span className="text-[12px] font-semibold text-[#3B4240]">
+              Prioridad: <strong className="capitalize text-[#121A19]">{PRIORIDAD_LABELS[ot.prioridad]}</strong>
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <div>
+              <span className="text-[11.5px] font-semibold text-[#6B7472] block">Cliente</span>
+              <h1 className="font-doc-serif text-[21px] text-[#121A19] leading-snug">
+                {ot.cliente?.nombre || 'Sin cliente'}
+              </h1>
+            </div>
+
+            <div>
+              <span className="text-[11.5px] font-semibold text-[#6B7472] block">Trabajo / Servicio</span>
+              <p className="text-[15px] font-medium text-[#121A19] mt-0.5">{ot.titulo}</p>
+            </div>
+
+            {ot.descripcion && (
+              <div>
+                <span className="text-[11.5px] font-semibold text-[#6B7472] block">Descripción del trabajo</span>
+                <p className="text-[13.5px] text-[#3B4240] mt-0.5 whitespace-pre-line">{ot.descripcion}</p>
+              </div>
+            )}
+          </div>
+
           {ot.cliente?.direccion && (
-            <p className="text-[12.5px] text-[#6B7472] mt-3 pt-3 border-t border-[#E9E6E0]">
-              Dirección: {ot.cliente.direccion}
-            </p>
+            <div className="pt-3 border-t border-[#E9E6E0]">
+              <span className="text-[11.5px] font-semibold text-[#6B7472] block">Dirección</span>
+              <p className="text-[13px] text-[#121A19] mt-0.5">{ot.cliente.direccion}</p>
+            </div>
           )}
         </section>
 
@@ -435,52 +464,134 @@ export default function TecnicoOrdenDetallePage() {
           </section>
         )}
 
-        {/* Conditional Security / Work Checklist (only shown once arrived on site) */}
-        {!isClosed && enSitio && (seguridadItems.length > 0 || checklistItems.length > 0) && (
-          <section className="bg-white border border-[#E9E6E0] rounded-[14px] p-5 flex flex-col gap-4">
-            <h2 className="text-[14px] font-semibold text-[#121A19]">Validaciones requeridas</h2>
-
-            {seguridadItems.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <p className="text-[12px] font-medium text-[#6B7472]">Seguridad</p>
-                {seguridadItems.map((it) => (
-                  <label key={it.id} className="flex items-start gap-2.5 text-[13.5px] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(segResp[it.id])}
-                      onChange={(e) => setSegResp((p) => ({ ...p, [it.id]: e.target.checked }))}
-                      className="mt-1 accent-[#0D6A66]"
-                    />
-                    <span>
-                      {it.pregunta}
-                      {it.requerido && <span className="text-[#B26B12] ml-1">*</span>}
+        {/* Paso 2: Checklist de Seguridad (diferenciado visualmente en tono ámbar) */}
+        {!isClosed && enSitio && seguridadItems.length > 0 && (() => {
+          const segCompletados = seguridadItems.filter((it) => Boolean(segResp[it.id])).length;
+          const segPct = Math.round((segCompletados / seguridadItems.length) * 100);
+          return (
+            <section className="bg-[#FFFDF8] border border-[#E2C99A] rounded-[14px] p-5 shadow-card-soft flex flex-col gap-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-[15px] font-semibold text-[#121A19]">2. Checklist de Seguridad</h2>
+                    <span className="px-2 py-0.5 rounded-[19px] bg-[#FBF0DC] border border-[#E8D4B0] text-[#8F530A] text-[11px] font-semibold">
+                      Protocolo previo
                     </span>
-                  </label>
-                ))}
+                  </div>
+                  <p className="text-[12.5px] text-[#6B7472] mt-0.5">
+                    Verifique estas condiciones de seguridad antes de intervenir el equipo.
+                  </p>
+                </div>
+                <span className="text-[12px] font-semibold text-[#8F530A] bg-[#FBF0DC] px-2.5 py-1 rounded-[9px] tabular-nums shrink-0">
+                  {segCompletados}/{seguridadItems.length}
+                </span>
               </div>
-            )}
 
-            {checklistItems.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <p className="text-[12px] font-medium text-[#6B7472]">Checklist de trabajo</p>
-                {checklistItems.map((it) => (
-                  <label key={it.id} className="flex items-start gap-2.5 text-[13.5px] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(checklistResp[it.id])}
-                      onChange={(e) => setChecklistResp((p) => ({ ...p, [it.id]: e.target.checked }))}
-                      className="mt-1 accent-[#0D6A66]"
-                    />
-                    <span>
-                      {it.pregunta}
-                      {it.requerido && <span className="text-[#B26B12] ml-1">*</span>}
-                    </span>
-                  </label>
-                ))}
+              <div className="w-full h-1.5 bg-[#F2E6CE] rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#B26B12] transition-all duration-300"
+                  style={{ width: `${segPct}%` }}
+                />
               </div>
-            )}
-          </section>
-        )}
+
+              <div className="flex flex-col gap-2">
+                {seguridadItems.map((it) => {
+                  const checked = Boolean(segResp[it.id]);
+                  return (
+                    <label
+                      key={it.id}
+                      className={`flex items-start gap-3 p-3 rounded-[10px] border text-[13.5px] cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-[#FBF0DC]/60 border-[#D9B67A] text-[#121A19]'
+                          : 'bg-white border-[#E9E6E0] text-[#3B4240] hover:border-[#D9B67A]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => setSegResp((p) => ({ ...p, [it.id]: e.target.checked }))}
+                        className="mt-0.5 w-4 h-4 accent-[#B26B12] shrink-0"
+                      />
+                      <span className="flex-1 leading-snug">
+                        {it.pregunta}
+                        {it.requerido && (
+                          <span className="ml-1.5 text-[11px] font-semibold text-[#B26B12]">
+                            (Obligatorio)
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
+
+        {/* Paso 3: Checklist de Trabajo (diferenciado visualmente en tono teal operativo) */}
+        {!isClosed && enSitio && checklistItems.length > 0 && (() => {
+          const chkCompletados = checklistItems.filter((it) => Boolean(checklistResp[it.id])).length;
+          const chkPct = Math.round((chkCompletados / checklistItems.length) * 100);
+          return (
+            <section className="bg-[#F6FBFA] border border-[#BBDCD5] rounded-[14px] p-5 shadow-card-soft flex flex-col gap-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-[15px] font-semibold text-[#121A19]">3. Checklist de Trabajo</h2>
+                    <span className="px-2 py-0.5 rounded-[19px] bg-[#E0EFEC] border border-[#C6E2DC] text-[#0D6A66] text-[11px] font-semibold">
+                      Ejecución técnica
+                    </span>
+                  </div>
+                  <p className="text-[12.5px] text-[#6B7472] mt-0.5">
+                    Marque cada tarea técnica completada durante el servicio.
+                  </p>
+                </div>
+                <span className="text-[12px] font-semibold text-[#0D6A66] bg-[#E0EFEC] px-2.5 py-1 rounded-[9px] tabular-nums shrink-0">
+                  {chkCompletados}/{checklistItems.length}
+                </span>
+              </div>
+
+              <div className="w-full h-1.5 bg-[#E0EFEC] rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#0D6A66] transition-all duration-300"
+                  style={{ width: `${chkPct}%` }}
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {checklistItems.map((it, idx) => {
+                  const checked = Boolean(checklistResp[it.id]);
+                  return (
+                    <label
+                      key={it.id}
+                      className={`flex items-start gap-3 p-3 rounded-[10px] border text-[13.5px] cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-[#E0EFEC]/50 border-[#8CC6BA] text-[#121A19]'
+                          : 'bg-[#FAF9F6] border-[#E9E6E0] text-[#3B4240] hover:border-[#8CC6BA]'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => setChecklistResp((p) => ({ ...p, [it.id]: e.target.checked }))}
+                        className="mt-0.5 w-4 h-4 accent-[#0D6A66] shrink-0"
+                      />
+                      <span className="flex-1 leading-snug">
+                        <strong className="text-[#0D6A66] font-mono text-[12px] mr-1.5">{idx + 1}.</strong>
+                        {it.pregunta}
+                        {it.requerido && (
+                          <span className="ml-1.5 text-[11px] font-semibold text-[#0D6A66]">
+                            (Obligatorio)
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Notes & Photo evidence */}
         <section className="bg-white border border-[#E9E6E0] rounded-[14px] p-5 flex flex-col gap-3">
