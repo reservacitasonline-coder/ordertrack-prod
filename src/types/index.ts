@@ -468,3 +468,20 @@ export interface WorkloadEntry {
   completadas: number;
   total: number;
 }
+
+export interface PlantillaInforme {
+  id: number;
+  empresa_id: number;
+  titulo: string;
+  descripcion: string | null;
+  nombre_archivo: string;
+  ruta: string;
+  tipo_mime: string;
+  tamano_bytes: number;
+  margen_superior: number;
+  margen_inferior: number;
+  es_default: boolean;
+  subido_por: number | null;
+  created_at: string;
+  updated_at: string;
+}
