@@ -1,5 +1,6 @@
 import { createServiceClient, errorResponse } from '../_lib/supabase-server'
 import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
+import { enforceRateLimit } from '@/lib/rate-limit'
 
 export async function GET() {
   const user = await getCurrentUser()
@@ -30,6 +31,12 @@ export async function POST(request: Request) {
   if (authErr) return authErr
   const rolesErr = requireRoles(user!, ['superadmin', 'admin'])
   if (rolesErr) return rolesErr
+
+  const rateErr = enforceRateLimit(request, 'create-usuario', user!.id, {
+    limit: 15,
+    windowMs: 60_000,
+  })
+  if (rateErr) return rateErr
 
   const supabase = createServiceClient()
   const body = await request.json()

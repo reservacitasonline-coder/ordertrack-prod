@@ -10,6 +10,12 @@ import { Spinner } from '@/components/ui/Spinner';
 import { OrdenTrabajo, SlaConfig } from '@/types';
 import { DEFAULT_SLA_CONFIG, ESTADO_LABELS, PRIORIDAD_LABELS } from '@/lib/constants';
 import { evaluarSlaOT, formatearDuracionSla } from '@/lib/sla';
+import {
+  cacheTecnicoOrdenes,
+  getCachedTecnicoOrdenes,
+  isLikelyNetworkError,
+} from '@/lib/offline-sync';
+import { SyncStatusBar } from '@/components/tecnico/SyncStatusBar';
 
 type OrdenamientoTecnico = 'sla' | 'fecha_asc' | 'fecha_desc';
 
@@ -46,16 +52,11 @@ function TecnicoBandejaContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [slaConfig, setSlaConfig] = useState<SlaConfig>(DEFAULT_SLA_CONFIG);
-  const [tabFiltro, setTabFiltro] = useState<'activas' | 'cerradas'>(tabParam);
   const [orden, setOrden] = useState<OrdenamientoTecnico>('sla');
   const [busqueda, setBusqueda] = useState('');
-
-  useEffect(() => {
-    setTabFiltro(tabParam);
-  }, [tabParam]);
+  const tabFiltro: 'activas' | 'cerradas' = tabParam;
 
   const handleSelectTab = (nextTab: 'activas' | 'cerradas') => {
-    setTabFiltro(nextTab);
     router.replace(nextTab === 'cerradas' ? '/tecnico?tab=cerradas' : '/tecnico', { scroll: false });
   };
 
@@ -74,8 +75,18 @@ function TecnicoBandejaContent() {
     setError(null);
     try {
       const apiOrdenes = await apiFetch<OrdenTrabajo[]>('/tecnico/ordenes');
-      setOrdenes(Array.isArray(apiOrdenes) ? apiOrdenes : []);
+      const list = Array.isArray(apiOrdenes) ? apiOrdenes : [];
+      setOrdenes(list);
+      await cacheTecnicoOrdenes(list);
     } catch (e) {
+      if (isLikelyNetworkError(e)) {
+        const cached = await getCachedTecnicoOrdenes();
+        if (cached) {
+          setOrdenes(cached.ordenes);
+          setError(null);
+          return;
+        }
+      }
       setError(e instanceof Error ? e.message : 'No se pudieron cargar sus órdenes asignadas.');
     } finally {
       setLoading(false);
@@ -146,6 +157,9 @@ function TecnicoBandejaContent() {
             Actualizar
           </button>
         </header>
+
+        {/* Estado de conexión + botón Forzar sincronización */}
+        <SyncStatusBar onSynced={loadBandeja} />
 
         {/* Search + tabs */}
         <div className="flex flex-col sm:flex-row gap-2.5">

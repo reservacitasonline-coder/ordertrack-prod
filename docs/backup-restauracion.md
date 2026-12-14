@@ -35,3 +35,14 @@ El código vive en GitHub; las variables de entorno en Vercel (guardar una copia
 - **Plan contratado:** **Free** (`plan: "free"`, `pitr_enabled: false`, `backups: []`). No existen respaldos automáticos restaurables en Supabase; los respaldos dependen del dump manual periódico.
 - **Último respaldo previo a migraciones:** `2026-11-15` (`backups/ordertrack_2026-11-15_pre_migration.backup.sql` — 52,451 bytes y `.json` — 71,380 bytes; 26 tablas del esquema `public`).
 - **Primera prueba de restauración verificada:** `2026-11-15` — Restauración completa de las 26 tablas y sus registros en esquema aislado de verificación (`restore_verify_20261115`), completada en **2.94 s** con 100% de paridad en conteo de filas (`empresas: 2`, `usuarios: 14`, `ordenes_trabajo: 2`, `ot_eventos: 8`, `equipo_categorias: 10`, `equipo_tipos: 36`, `clientes: 2`, `canal_ingreso: 4`, `prioridad_cliente: 3`, `plantillas_trabajo: 1`, `seguridad_items: 1`, `equipos: 1`).
+
+## 6. Checklist operativo de paso a producción (Supabase Pro + Resend)
+Antes de incorporar clientes de producción en régimen continuo:
+- [ ] **Supabase Pro:** actualizar proyecto `lmjonpsagqcxyicmjcec` a plan Pro (evita pausado por inactividad y habilita backups diarios automáticos).
+- [ ] **PITR (Point-in-Time Recovery):** evaluar activación si el volumen de OTs requiere RPO < 24h.
+- [ ] **Respaldo de Storage (`adjuntos`):** programar sincronización semanal hacia bucket externo/disco cifrado (los backups de Postgres en Supabase no cubren Storage).
+- [ ] **Variables de entorno en Vercel:**
+  - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
+  - `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_AUTH_TOKEN`
+  - `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (dominio verificado en Resend), `NEXT_PUBLIC_APP_URL`
+- [ ] **Verificación post-deploy:** probar login, creación/asignación de OT (y recepción de email en Resend), flujo técnico offline + botón **Forzar sincronización**, y generación de informe PDF.

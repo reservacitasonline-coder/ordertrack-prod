@@ -1,5 +1,6 @@
 import { createServiceClient, errorResponse, verifyOtAccess } from '../../../_lib/supabase-server'
 import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
+import { notificarOtAsignada } from '@/lib/notifications'
 
 const ESTADOS_NO_ASIGNABLES = new Set(['COMPLETADA', 'CERRADA', 'ANULADA', 'RECHAZADA'])
 
@@ -54,6 +55,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     usuario_id: user!.id,
     comentario: `Técnico asignado: ${tecnico.nombre}`,
     origen: 'manual',
+  })
+
+  void notificarOtAsignada(supabase, {
+    empresaId: Number(ot.empresa_id),
+    otId: Number(id),
+    codigo: String(data.codigo || `OT-${id}`),
+    titulo: String(data.titulo || ''),
+    tecnicoId,
+    fechaProgramada: data.fecha_programada ?? null,
+    asignadoPorNombre: user!.nombre,
   })
 
   return Response.json(data)

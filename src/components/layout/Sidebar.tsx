@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut } from '@/lib/auth';
+import { clearOfflineData } from '@/lib/offline-sync';
 import { useAuth } from '@/app/(protected)/layout';
 import { ROL_LABELS } from '@/lib/constants';
 
@@ -18,6 +19,7 @@ export const Sidebar: React.FC = () => {
   const { user } = useAuth();
 
   const handleLogout = async () => {
+    await clearOfflineData().catch(() => {});
     await signOut();
     window.location.href = '/login';
   };

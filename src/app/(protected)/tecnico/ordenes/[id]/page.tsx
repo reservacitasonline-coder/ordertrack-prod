@@ -13,6 +13,14 @@ import { Spinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { ESTADO_LABELS, PRIORIDAD_LABELS } from '@/lib/constants';
 import { OrdenTrabajo, OTNota, PlantillaTrabajo } from '@/types';
+import {
+  cacheOtDetail,
+  enqueueOutboxAction,
+  getCachedOtDetail,
+  isBrowserOnline,
+  isLikelyNetworkError,
+} from '@/lib/offline-sync';
+import { SyncStatusBar } from '@/components/tecnico/SyncStatusBar';
 
 interface SeguridadItem {
   id: number;
@@ -40,6 +48,7 @@ export default function TecnicoOrdenDetallePage() {
   const [nuevaNota, setNuevaNota] = useState('');
   const [savingNota, setSavingNota] = useState(false);
   const [fotoEvidenciaRuta, setFotoEvidenciaRuta] = useState('');
+  const [pendingFotoId, setPendingFotoId] = useState<string | null>(null);
   const [uploadingFoto, setUploadingFoto] = useState(false);
 
   // Client signature
@@ -65,10 +74,12 @@ export default function TecnicoOrdenDetallePage() {
         apiFetch<OTNota[]>(`/ordenes/${id}/notas`).catch(() => []),
         apiFetch<SeguridadItem[]>(`/tecnico/ordenes/${id}/seguridad`).catch(() => []),
       ]);
-      setOt(otData);
-      setNotas(Array.isArray(notasData) ? notasData : []);
+      const notasList = Array.isArray(notasData) ? notasData : [];
       const segList = Array.isArray(segData) ? segData : [];
+      setOt(otData);
+      setNotas(notasList);
       setSeguridadItems(segList);
+      await cacheOtDetail({ otId: id, ot: otData, notas: notasList, seguridadItems: segList });
 
       // Default required checks unchecked until tapped
       setSegResp((prev) => {
@@ -79,6 +90,23 @@ export default function TecnicoOrdenDetallePage() {
         return next;
       });
     } catch (err) {
+      if (isLikelyNetworkError(err)) {
+        const cached = await getCachedOtDetail(id);
+        if (cached) {
+          setOt(cached.ot);
+          setNotas(cached.notas);
+          setSeguridadItems(cached.seguridadItems);
+          setSegResp((prev) => {
+            const next = { ...prev };
+            for (const item of cached.seguridadItems) {
+              if (next[item.id] === undefined) next[item.id] = false;
+            }
+            return next;
+          });
+          setError(null);
+          return;
+        }
+      }
       setError(err instanceof Error ? err.message : 'No se pudo cargar la orden.');
     } finally {
       setLoading(false);
@@ -137,10 +165,43 @@ export default function TecnicoOrdenDetallePage() {
     setActionLoading(true);
     try {
       const { lat, lng, denied } = await getCoords();
-      await apiFetch(`/tecnico/ordenes/${id}/salida`, {
-        method: 'POST',
-        body: JSON.stringify({ latitud_salida: lat, longitud_salida: lng }),
-      });
+      const payload = { latitud_salida: lat, longitud_salida: lng };
+
+      const applyLocalSalida = async () => {
+        if (!ot) return;
+        const updatedOt: OrdenTrabajo = {
+          ...ot,
+          estado: 'EN_EJECUCION',
+          fecha_salida: new Date().toISOString(),
+          latitud_salida: lat,
+          longitud_salida: lng,
+        };
+        setOt(updatedOt);
+        await cacheOtDetail({ otId: id, ot: updatedOt, notas, seguridadItems });
+      };
+
+      if (!isBrowserOnline()) {
+        await enqueueOutboxAction({ otId: id, type: 'salida', payload });
+        await applyLocalSalida();
+        toast.info('Sin conexión: traslado guardado localmente para sincronizar.');
+        return;
+      }
+
+      try {
+        await apiFetch(`/tecnico/ordenes/${id}/salida`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOutboxAction({ otId: id, type: 'salida', payload });
+          await applyLocalSalida();
+          toast.info('Sin conexión: traslado guardado localmente para sincronizar.');
+          return;
+        }
+        throw err;
+      }
+
       if (lat !== null && lng !== null) {
         toast.success('Traslado iniciado con ubicación registrada.');
       } else if (denied) {
@@ -160,10 +221,43 @@ export default function TecnicoOrdenDetallePage() {
     setActionLoading(true);
     try {
       const { lat, lng, denied } = await getCoords();
-      await apiFetch(`/tecnico/ordenes/${id}/llegada`, {
-        method: 'POST',
-        body: JSON.stringify({ latitud_llegada: lat, longitud_llegada: lng }),
-      });
+      const payload = { latitud_llegada: lat, longitud_llegada: lng };
+
+      const applyLocalLlegada = async () => {
+        if (!ot) return;
+        const updatedOt: OrdenTrabajo = {
+          ...ot,
+          estado: 'EN_EJECUCION',
+          fecha_llegada: new Date().toISOString(),
+          latitud_llegada: lat,
+          longitud_llegada: lng,
+        };
+        setOt(updatedOt);
+        await cacheOtDetail({ otId: id, ot: updatedOt, notas, seguridadItems });
+      };
+
+      if (!isBrowserOnline()) {
+        await enqueueOutboxAction({ otId: id, type: 'llegada', payload });
+        await applyLocalLlegada();
+        toast.info('Sin conexión: llegada guardada localmente para sincronizar.');
+        return;
+      }
+
+      try {
+        await apiFetch(`/tecnico/ordenes/${id}/llegada`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOutboxAction({ otId: id, type: 'llegada', payload });
+          await applyLocalLlegada();
+          toast.info('Sin conexión: llegada guardada localmente para sincronizar.');
+          return;
+        }
+        throw err;
+      }
+
       if (lat !== null && lng !== null) {
         toast.success('Llegada confirmada con ubicación registrada.');
       } else if (denied) {
@@ -183,11 +277,47 @@ export default function TecnicoOrdenDetallePage() {
     e.preventDefault();
     if (!nuevaNota.trim()) return;
     setSavingNota(true);
+    const contenido = nuevaNota.trim();
+    const payload = { contenido, es_interna: false };
+
+    const applyLocalNota = async () => {
+      const localNota: OTNota = {
+        id: -Date.now(),
+        ot_id: id,
+        usuario: null,
+        contenido: `${contenido} (pendiente de sincronizar)`,
+        es_interna: false,
+        created_at: new Date().toISOString(),
+      };
+      const nextNotas = [localNota, ...notas];
+      setNotas(nextNotas);
+      setNuevaNota('');
+      if (ot) await cacheOtDetail({ otId: id, ot, notas: nextNotas, seguridadItems });
+    };
+
     try {
-      await apiFetch(`/ordenes/${id}/notas`, {
-        method: 'POST',
-        body: JSON.stringify({ contenido: nuevaNota.trim(), es_interna: false }),
-      });
+      if (!isBrowserOnline()) {
+        await enqueueOutboxAction({ otId: id, type: 'nota', payload });
+        await applyLocalNota();
+        toast.info('Sin conexión: nota guardada localmente para sincronizar.');
+        return;
+      }
+
+      try {
+        await apiFetch(`/ordenes/${id}/notas`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await enqueueOutboxAction({ otId: id, type: 'nota', payload });
+          await applyLocalNota();
+          toast.info('Sin conexión: nota guardada localmente para sincronizar.');
+          return;
+        }
+        throw err;
+      }
+
       setNuevaNota('');
       toast.success('Nota guardada.');
       await loadData();
@@ -202,17 +332,45 @@ export default function TecnicoOrdenDetallePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingFoto(true);
+
+    const queueOfflinePhoto = async () => {
+      const queued = await enqueueOutboxAction({
+        otId: id,
+        type: 'foto',
+        payload: {},
+        fileBlob: file,
+        fileName: file.name,
+      });
+      setPendingFotoId(queued.id);
+      setFotoEvidenciaRuta(URL.createObjectURL(file));
+      toast.info('Sin conexión: foto guardada en caché local para sincronizar.');
+    };
+
     try {
+      if (!isBrowserOnline()) {
+        await queueOfflinePhoto();
+        return;
+      }
+
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch(`/api/tecnico/ordenes/${id}/upload-foto`, {
-        method: 'POST',
-        body: fd,
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.detail || json.error || 'Error subiendo foto');
-      setFotoEvidenciaRuta(json.ruta);
-      toast.success('Foto cargada.');
+      try {
+        const res = await fetch(`/api/tecnico/ordenes/${id}/upload-foto`, {
+          method: 'POST',
+          body: fd,
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.detail || json.error || 'Error subiendo foto');
+        setPendingFotoId(null);
+        setFotoEvidenciaRuta(json.ruta);
+        toast.success('Foto cargada.');
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await queueOfflinePhoto();
+          return;
+        }
+        throw err;
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'No se pudo subir la foto.');
     } finally {
@@ -296,44 +454,87 @@ export default function TecnicoOrdenDetallePage() {
     }
 
     setActionLoading(true);
-    try {
+    const segPayload = {
+      respuestas: seguridadItems.map((it) => ({
+        seguridad_item_id: it.id,
+        cumple: Boolean(segResp[it.id]),
+      })),
+    };
+    const checklistPayload = {
+      respuestas: checklistItems
+        .filter((it) => checklistResp[it.id])
+        .map((it) => ({
+          plantilla_item_id: it.id,
+          valor_booleano: true,
+        })),
+    };
+    const firmaBase64 = canvasRef.current.toDataURL('image/png');
+    const cerrarPayload: Record<string, unknown> = {
+      firma_base64: firmaBase64,
+      firma_nombre_cliente: firmaNombre.trim(),
+      firma_documento_cliente: firmaDocumento.trim(),
+      firma_foto_evidencia: pendingFotoId ? undefined : fotoEvidenciaRuta || undefined,
+      comentario: comentarioCierre.trim() || undefined,
+      ...(pendingFotoId ? { _pendingFotoId: pendingFotoId } : {}),
+    };
+
+    const queueOfflineClose = async () => {
       if (seguridadItems.length > 0) {
-        await apiFetch(`/tecnico/ordenes/${id}/seguridad`, {
-          method: 'POST',
-          body: JSON.stringify({
-            respuestas: seguridadItems.map((it) => ({
-              seguridad_item_id: it.id,
-              cumple: Boolean(segResp[it.id]),
-            })),
-          }),
-        });
+        await enqueueOutboxAction({ otId: id, type: 'seguridad', payload: segPayload });
       }
-
       if (checklistItems.length > 0) {
-        await apiFetch(`/tecnico/ordenes/${id}/checklist`, {
-          method: 'POST',
-          body: JSON.stringify({
-            respuestas: checklistItems
-              .filter((it) => checklistResp[it.id])
-              .map((it) => ({
-                plantilla_item_id: it.id,
-                valor_booleano: true,
-              })),
-          }),
-        });
+        await enqueueOutboxAction({ otId: id, type: 'checklist', payload: checklistPayload });
       }
-
-      const firmaBase64 = canvasRef.current.toDataURL('image/png');
-      await apiFetch(`/tecnico/ordenes/${id}/cerrar`, {
-        method: 'POST',
-        body: JSON.stringify({
-          firma_base64: firmaBase64,
+      await enqueueOutboxAction({ otId: id, type: 'cerrar', payload: cerrarPayload });
+      if (ot) {
+        const updatedOt: OrdenTrabajo = {
+          ...ot,
+          estado: 'COMPLETADA',
+          fecha_cierre: new Date().toISOString(),
           firma_nombre_cliente: firmaNombre.trim(),
           firma_documento_cliente: firmaDocumento.trim(),
-          firma_foto_evidencia: fotoEvidenciaRuta || undefined,
-          comentario: comentarioCierre.trim() || undefined,
-        }),
-      });
+        };
+        setOt(updatedOt);
+        await cacheOtDetail({ otId: id, ot: updatedOt, notas, seguridadItems });
+      }
+      toast.info('Sin conexión: cierre y firma guardados localmente. Se enviarán al reconectar.');
+      router.push('/tecnico');
+    };
+
+    try {
+      if (!isBrowserOnline()) {
+        await queueOfflineClose();
+        return;
+      }
+
+      try {
+        if (seguridadItems.length > 0) {
+          await apiFetch(`/tecnico/ordenes/${id}/seguridad`, {
+            method: 'POST',
+            body: JSON.stringify(segPayload),
+          });
+        }
+
+        if (checklistItems.length > 0) {
+          await apiFetch(`/tecnico/ordenes/${id}/checklist`, {
+            method: 'POST',
+            body: JSON.stringify(checklistPayload),
+          });
+        }
+
+        const onlineCerrarPayload = { ...cerrarPayload };
+        delete onlineCerrarPayload._pendingFotoId;
+        await apiFetch(`/tecnico/ordenes/${id}/cerrar`, {
+          method: 'POST',
+          body: JSON.stringify(onlineCerrarPayload),
+        });
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await queueOfflineClose();
+          return;
+        }
+        throw err;
+      }
 
       toast.success('Orden completada correctamente.');
       router.push('/tecnico');
@@ -351,14 +552,42 @@ export default function TecnicoOrdenDetallePage() {
       return;
     }
     setRechazando(true);
+    const payload = {
+      estado_nuevo: 'RECHAZADA',
+      comentario: motivoRechazo.trim(),
+    };
+
+    const queueOfflineReject = async () => {
+      await enqueueOutboxAction({ otId: id, type: 'rechazar', payload });
+      if (ot) {
+        const updatedOt: OrdenTrabajo = { ...ot, estado: 'RECHAZADA' };
+        setOt(updatedOt);
+        await cacheOtDetail({ otId: id, ot: updatedOt, notas, seguridadItems });
+      }
+      toast.info('Sin conexión: rechazo guardado localmente para sincronizar.');
+      setShowRechazarModal(false);
+      router.push('/tecnico');
+    };
+
     try {
-      await apiFetch(`/ordenes/${id}/transicion`, {
-        method: 'POST',
-        body: JSON.stringify({
-          estado_nuevo: 'RECHAZADA',
-          comentario: motivoRechazo.trim(),
-        }),
-      });
+      if (!isBrowserOnline()) {
+        await queueOfflineReject();
+        return;
+      }
+
+      try {
+        await apiFetch(`/ordenes/${id}/transicion`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      } catch (err) {
+        if (isLikelyNetworkError(err)) {
+          await queueOfflineReject();
+          return;
+        }
+        throw err;
+      }
+
       toast.success('Orden rechazada. Coordinación fue notificada.');
       setShowRechazarModal(false);
       router.push('/tecnico');
@@ -406,6 +635,9 @@ export default function TecnicoOrdenDetallePage() {
             {ESTADO_LABELS[ot.estado]}
           </span>
         </div>
+
+        {/* Estado de conexión + botón Forzar sincronización */}
+        <SyncStatusBar otId={id} onSynced={loadData} compact />
 
         {/* Document card */}
         <section className="bg-white border border-[#E9E6E0] rounded-[14px] p-5 shadow-card-soft font-doc-sans flex flex-col gap-3">

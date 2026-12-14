@@ -1,0 +1,26 @@
+{
+  "name": "OrderTrack — Control de Órdenes de Trabajo",
+  "short_name": "OrderTrack",
+  "description": "Gestión y ejecución de órdenes de trabajo en campo con soporte offline",
+  "start_url": "/tecnico",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF9F6",
+  "theme_color": "#0D6A66",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

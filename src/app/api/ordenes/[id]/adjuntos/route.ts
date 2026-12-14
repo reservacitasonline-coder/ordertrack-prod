@@ -1,6 +1,8 @@
 import { createServiceClient, errorResponse, verifyOtAccess } from '../../../_lib/supabase-server'
 import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
 import { urlDeArchivo } from '@/lib/files'
+import { enforceRateLimit } from '@/lib/rate-limit'
+import { validarPdfSeguro } from '@/lib/pdf-security'
 
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'application/pdf', 'text/plain']
 const MAX_SIZE = 5 * 1024 * 1024 // 5MB
@@ -45,6 +47,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const authErr = requireAuth(user)
   if (authErr) return authErr
 
+  const rateErr = enforceRateLimit(request, 'upload-adjunto-ot', user!.id, {
+    limit: 20,
+    windowMs: 60_000,
+  })
+  if (rateErr) return rateErr
+
   const supabase = createServiceClient()
   const { error: accessErr } = await verifyOtAccess(supabase, id, user!, { requireAssignedTech: true })
   if (accessErr) return accessErr
@@ -62,6 +70,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const storagePath = `ordenes/${id}/${uniqueName}`
 
   const arrayBuffer = await file.arrayBuffer()
+  if (file.type === 'application/pdf') {
+    const pdfCheck = await validarPdfSeguro(new Uint8Array(arrayBuffer))
+    if (!pdfCheck.valid) {
+      return errorResponse(pdfCheck.reason || 'El archivo PDF no superó la validación de seguridad.', 400)
+    }
+  }
 
   const { error: uploadErr } = await supabase.storage
     .from('adjuntos')

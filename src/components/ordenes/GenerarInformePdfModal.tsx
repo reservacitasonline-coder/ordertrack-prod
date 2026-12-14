@@ -28,24 +28,25 @@ export const GenerarInformePdfModal: React.FC<GenerarInformePdfModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    setLoadingPlantillas(true);
-    apiFetch<PlantillaInforme[]>('/plantillas/informes')
-      .then((list) => {
+    const loadPlantillas = async () => {
+      setLoadingPlantillas(true);
+      try {
+        const list = await apiFetch<PlantillaInforme[]>('/plantillas/informes');
         if (!active) return;
         const rows = Array.isArray(list) ? list : [];
         setPlantillasInforme(rows);
         const def = rows.find((r) => r.es_default) ?? rows[0];
         setSelectedTemplateId(def ? String(def.id) : 'standard');
-      })
-      .catch(() => {
+      } catch {
         if (active) {
           setPlantillasInforme([]);
           setSelectedTemplateId('standard');
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoadingPlantillas(false);
-      });
+      }
+    };
+    void loadPlantillas();
     return () => {
       active = false;
     };

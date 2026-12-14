@@ -1,5 +1,7 @@
 import { createServiceClient, errorResponse } from '../../_lib/supabase-server'
 import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
+import { enforceRateLimit } from '@/lib/rate-limit'
+import { validarPdfSeguro } from '@/lib/pdf-security'
 
 const BUCKET = 'adjuntos'
 const MAX_SIZE = 10 * 1024 * 1024 // 10 MB
@@ -79,6 +81,12 @@ export async function POST(request: Request) {
   const roleErr = requireRoles(user!, ['superadmin', 'admin', 'operador'])
   if (roleErr) return roleErr
 
+  const rateErr = enforceRateLimit(request, 'upload-plantilla-informe', user!.id, {
+    limit: 10,
+    windowMs: 60_000,
+  })
+  if (rateErr) return rateErr
+
   const empresaId = user!.empresa_id
   if (!empresaId) return errorResponse('Usuario sin empresa asignada', 400)
 
@@ -107,6 +115,13 @@ export async function POST(request: Request) {
   const bytes = new Uint8Array(arrayBuffer)
   if (!validarMagicBytes(bytes, file.type)) {
     return errorResponse('El contenido del archivo no corresponde al formato declarado.', 400)
+  }
+
+  if (typeInfo.canonicalMime === 'application/pdf') {
+    const pdfCheck = await validarPdfSeguro(bytes)
+    if (!pdfCheck.valid) {
+      return errorResponse(pdfCheck.reason || 'El archivo PDF no superó la validación de seguridad.', 400)
+    }
   }
 
   // TODO(security): Integrar escaneo antivirus / CDR para PDFs subidos cuando exista servicio de escaneo.

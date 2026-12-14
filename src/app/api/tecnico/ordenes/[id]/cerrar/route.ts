@@ -1,6 +1,7 @@
 import { createServiceClient, errorResponse } from '../../../../_lib/supabase-server'
 import { esFuncionInexistente } from '../../../../_lib/ordenes'
 import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
+import { notificarOtCompletada } from '@/lib/notifications'
 
 const FIRMA_MIN_BYTES = 150
 const FIRMA_MAX_BYTES = 1024 * 1024
@@ -215,6 +216,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // Limpiar borrador de progreso del técnico del bucket privado
   await supabase.storage.from('borradores').remove([`${id}/progreso.json`]).catch(() => {})
+
+  void notificarOtCompletada(supabase, {
+    empresaId: Number(ot.empresa_id),
+    otId: Number(id),
+    codigo: String(data.codigo || `OT-${id}`),
+    titulo: String(data.titulo || ''),
+    tecnicoNombre: user!.nombre || 'Técnico',
+    firmaNombreCliente: nombreLimpio,
+  })
 
   return Response.json(data)
 }

@@ -35,8 +35,8 @@ test.describe('Flujos UI/UX Multi-Rol (Determinista sin mutar BD)', () => {
     await expect(page.getByText('+51 999 111 222')).toBeVisible();
     await expect(page.getByText('mantenimiento@mineraandina.pe')).toBeVisible();
 
-    // 3. Panel derecho: Control de orden y validaciones
-    await expect(page.getByText('Control de orden')).toBeVisible();
+    // 3. Panel derecho: estado y validaciones
+    await expect(page.getByText('Estado', { exact: true })).toBeVisible();
     await expect(page.getByText('Validaciones')).toBeVisible();
 
     // 4. Deep link /ordenes/502 redirige a /ordenes?ot=502 y muestra Cerrar orden (OT completada)
@@ -63,8 +63,9 @@ test.describe('Flujos UI/UX Multi-Rol (Determinista sin mutar BD)', () => {
     await page.getByRole('button', { name: 'Ingresar' }).click();
     await expect(page).toHaveURL(/\/tecnico/);
 
-    // Bandeja móvil de técnico
+    // Bandeja móvil de técnico + barra PWA con botón Forzar sincronización
     await expect(page.getByText('Mis órdenes asignadas')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Forzar sincronización' })).toBeVisible();
     await expect(page.getByText(/OT-00501/)).toBeVisible();
 
     // Entrar al detalle de OT-00501

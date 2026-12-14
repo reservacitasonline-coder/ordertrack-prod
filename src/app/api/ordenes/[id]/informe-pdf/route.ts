@@ -1,6 +1,7 @@
 import { PDFDocument, PDFEmbeddedPage, PDFImage, PDFFont, PDFPage, StandardFonts, rgb } from 'pdf-lib'
 import { createServiceClient, errorResponse } from '../../../_lib/supabase-server'
 import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
+import { enforceRateLimit } from '@/lib/rate-limit'
 import { ESTADO_LABELS, PRIORIDAD_LABELS } from '@/lib/constants'
 import type { EstadoOT, PrioridadOT } from '@/types'
 
@@ -119,6 +120,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (authErr) return authErr
   const roleErr = requireRoles(user!, ['superadmin', 'admin', 'operador'])
   if (roleErr) return roleErr
+
+  const rateErr = enforceRateLimit(request, 'generar-informe-pdf', user!.id, {
+    limit: 20,
+    windowMs: 60_000,
+  })
+  if (rateErr) return rateErr
 
   const supabase = createServiceClient()
 

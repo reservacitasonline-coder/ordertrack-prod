@@ -1,6 +1,7 @@
 import { createServiceClient, errorResponse, verifyOtAccess } from '../../../../_lib/supabase-server'
 import { getCurrentUser, requireAuth, requireRoles } from '@/lib/server-auth'
 import { urlDeArchivo } from '@/lib/files'
+import { enforceRateLimit } from '@/lib/rate-limit'
 
 const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp']
 const MAX_SIZE = 10 * 1024 * 1024 // 10MB
@@ -18,6 +19,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (authErr) return authErr
   const rolesErr = requireRoles(user!, ['tecnico', 'admin', 'operador', 'superadmin'])
   if (rolesErr) return rolesErr
+
+  const rateErr = enforceRateLimit(request, 'upload-foto-tecnico', user!.id, {
+    limit: 30,
+    windowMs: 60_000,
+  })
+  if (rateErr) return rateErr
 
   const supabase = createServiceClient()
   const { error: accessErr } = await verifyOtAccess(supabase, id, user!, { requireAssignedTech: true })

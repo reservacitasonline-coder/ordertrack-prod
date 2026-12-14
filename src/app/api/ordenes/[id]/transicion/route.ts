@@ -2,6 +2,7 @@ import { createServiceClient, errorResponse } from '../../../_lib/supabase-serve
 import { leerEmpresaConfig } from '../../../_lib/empresa-config'
 import { esFuncionInexistente, validarRefsOT } from '../../../_lib/ordenes'
 import { getCurrentUser, requireAuth } from '@/lib/server-auth'
+import { notificarOtRechazada } from '@/lib/notifications'
 
 // State machine — valid transitions per role (aligned with ot_estado enum and TRANSICIONES_PERMITIDAS)
 const TRANSITIONS: Record<string, string[]> = {
@@ -191,5 +192,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .single()
 
   if (error) return errorResponse(error.message)
+
+  if (estado_nuevo === 'RECHAZADA' && user!.rol === 'tecnico') {
+    void notificarOtRechazada(supabase, {
+      empresaId: Number(ot.empresa_id),
+      otId: Number(id),
+      codigo: String(data.codigo || `OT-${id}`),
+      titulo: String(data.titulo || ''),
+      tecnicoNombre: user!.nombre || 'Técnico',
+      motivo: comentarioLimpio,
+    })
+  }
+
   return Response.json(data)
 }

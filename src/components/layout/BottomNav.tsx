@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { signOut } from '@/lib/auth';
+import { clearOfflineData } from '@/lib/offline-sync';
 import { useAuth } from '@/app/(protected)/layout';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { ROL_LABELS } from '@/lib/constants';
@@ -124,6 +125,7 @@ const BottomNavInner: React.FC = () => {
       variant: 'danger',
     });
     if (!ok) return;
+    await clearOfflineData().catch(() => {});
     await signOut();
     window.location.href = '/login';
   };
